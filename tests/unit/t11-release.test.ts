@@ -1415,6 +1415,11 @@ describe('Stage 0 packaging configuration invariants (apps/desktop)', () => {
     expect(desktop.scripts['package:release:mac']).not.toMatch(/-c\./)
     expect(desktop.scripts['package:release:win']).not.toMatch(/-c\./)
   })
+  it('ad-hoc signs community macOS DMGs so Apple Silicon Gatekeeper seals bundle resources', () => {
+    const workflow = readFileSync('.github/workflows/release.yml', 'utf8')
+    expect(workflow).toContain('-c.mac.identity=-')
+    expect(workflow).not.toContain('-c.mac.identity=null')
+  })
 })
 
 describe('T10 to t11-comparison-v3 projection mapping (project-t10-comparison.py)', () => {
