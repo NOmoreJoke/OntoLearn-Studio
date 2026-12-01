@@ -25,3 +25,5 @@ chips:
 ## Where it's used
 
 - `design-harness/intelligence/memories/2026-11-25-w6-steer-decisions.md`
+- `design-harness/intelligence/memories/2026-11-26-w7-zero-code-steer.md`
+- `design-harness/intelligence/memories/2026-12-01-w9-learning-experience-steer.md`

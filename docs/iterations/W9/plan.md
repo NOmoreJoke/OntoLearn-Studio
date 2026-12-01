@@ -28,9 +28,15 @@
 
 - **交付物**：
   - `design/prototypes/OntoLearn-Studio-Prototype-v2.pen` 新增第 13 组 `13A`–`13E`（`WB1Uk`、`X9liCN`、`OBCfC`、`LeoC2`、`tEa6W`）；
-  - `design-harness/` 更新 Steer 记忆、共享词汇表、交互模式与四态屏幕矩阵；
-  - `docs/iterations/W9/plan.md`、`docs/iterations/W9/feature-spec.md` 及外部控制副本 `iteration-control/2026-10-21-weekly-release/w9-learning-experience-plan-20261201.md`。
-- **退出验证**：`node scripts/verify-sources.mjs`（12/12）、`node scripts/check-design-harness.mjs`、Prettier 格式校验、`13A`–`13E` 视觉截图核查。
+  - `design-harness/` 更新 Steer 记忆（`2026-12-01-w9-learning-experience-steer.md`）、共享词汇表、排版字号底线（`>= 11px`）、间距与收起态按钮同步、交互模式与四态屏幕矩阵；
+  - `docs/README.md`、`docs/iterations/W9/plan.md`、`docs/iterations/W9/feature-spec.md` 及外部控制副本 `iteration-control/2026-10-21-weekly-release/w9-learning-experience-plan-20261201.md`。
+- **第 13 组画板终稿一致性核定要点**（详表见 [`feature-spec.md` § 六](./feature-spec.md#六原型-13a13e-终稿一致性核定清单)）：
+  - `13A` 统一 `39 词完整术语库`、`01–08 工作台（9 项检查）· 先导卡` 并剔除内部研发文案；
+  - `13B` / `13C` 右侧栏默认收起且顶栏按钮同步显示 `展开右侧栏`，`Lab 3` 进度 `4/10`、`8/10` 统一 10 项口径，微图谱节点与对比盒零溢出且全文字 `>= 11px`；
+  - `13C` 同屏对照采用 `Lab 4` 实心主高亮 + `Lab 5（并排对照）` 描边次级高亮；
+  - `13D` 全页纯化为 `知味茶饮 · 零代码练习`（4 数据源、7 异常闭环 = `3 缺门店 + 2 负金额 + 2 悬空 #EMP-999`），编辑区 `重跑体检与推导` 采用 `Button / Secondary` 维持全屏唯一主 CTA，先导卡 `Q2` 未作答不剧透，导航 `04` 统一为 `04 质量与推导`；
+  - `13E` 的 `Lab 6` Agent Harness 严格统一为民航维修工卡单场景（`MC-001234`），Layer 1–4 逐层判定至 Layer 4 `BLOCK`。
+- **退出验证**：`node scripts/verify-sources.mjs`（12/12）、`node scripts/check-design-harness.mjs`、Prettier 格式校验、`node scripts/review-level.mjs`（`L1`）与 `13A`–`13E` 视觉截图核查。
 
 ### `W9-1`：四阶段学习门户重构、`Lab 1` 四象全景与 `Stage 4` 架构选型落地（`W9-A` 第一步）
 
@@ -90,9 +96,9 @@
 
 ## 三、既有契约与 E2E 非回归保护矩阵
 
-| 保护对象                           | 必保不变量                                                                                                                                                                                      |
-| :--------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`l1-learning-vertical.spec.ts`** | `#learning-center` 在 `1024×720` / `1440×900` 内可见、包含 `'离线课程 · 无需模型 API'` 与 `'设备运维'`、`learning-start-example` 可用、`data-testid="learning-path-task"` 严格保持恰好 `9` 个。 |
-| **`semantic.py` 生产边界**         | 不得私自放开 `UNSUPPORTED_OWL` 或引入 `owlrl` / 外部网络 SPARQL；微实验室必须显式标注“纯前端教学微推演，不等于生产引擎已启用”。                                                                 |
-| **`source-manifest.json`**         | 12 份归档文件（含初版 `.pen` 与 PRD V0.6）SHA-256 零变动。                                                                                                                                      |
-| **`design-harness/` 红线**         | renderer 零裸 hex、零 `useEffect`/定时器在 `shell/` 内、零 `待开发`/`待实现` 占位符、`ReadableBusinessDiff` 保持唯一 `<details><pre>`。                                                         |
+| 保护对象                           | 必保不变量                                                                                                                                                                                                                                                            |
+| :--------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`l1-learning-vertical.spec.ts`** | `#learning-center` 在 `1024×720` / `1440×900` 内可见、包含 `'离线课程 · 无需模型 API'` 与 `'设备运维'`、`learning-start-example` 可用、`data-testid="learning-path-task"` 严格保持恰好 `9` 个。                                                                       |
+| **`semantic.py` 生产边界**         | 不得私自放开 `UNSUPPORTED_OWL` 或引入 `owlrl` / 外部网络 SPARQL；微实验室必须显式标注“纯前端教学微推演，不等于生产引擎已启用”。                                                                                                                                       |
+| **`source-manifest.json`**         | 12 份归档文件（含初版 `.pen` 与 PRD V0.6）SHA-256 零变动。                                                                                                                                                                                                            |
+| **`design-harness/` 红线**         | renderer 零裸 hex、零 `useEffect`/定时器在 `shell/` 内、零 `待开发`/`待实现` 占位符、`ReadableBusinessDiff` 保持唯一 `<details><pre>`、全屏唯一主 CTA（重跑/并排次级动作不抢主权重）、右侧栏收起/展开按钮文案双向同步、先导卡未作答题目禁剧透、全界面字号 `>= 11px`。 |

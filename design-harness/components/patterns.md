@@ -12,11 +12,11 @@ chips:
 ## Rule
 
 1. **双模闯关左侧栏（`GroupedCourseNav`）**：
-   - 分三组：`门户`（`我的项目`、`学习路线图`）、`核心工作台`（按 `00 三元组与概念沙盒 → 01 本体构建 → 02 数据映射 → 03 本体查询 → 04 质量与推导 → 05 行为定义 → 06 情景推演 → 07 迁移练习 → 08 导出与成果` 排序）、`全局设置`（`模型与隐私设置`）。
-   - 未打开项目时，`00 三元组与概念沙盒` 可用于概念预热与微缩练习；`01–08` 正式工作台列表呈现引导空态提示或禁用态（须带 `aria-disabled` 与文字说明“打开或创建项目后可用”）。
+   - 分三组：`门户`（`我的项目`、`学习路线图`）、`核心工作台`（按 `00 概念与语义实验室（原 00 三元组与概念沙盒） → 01 本体构建 → 02 数据映射 → 03 本体查询 → 04 质量与推导 → 05 行为定义 → 06 情景推演 → 07 迁移练习 → 08 导出与成果` 排序）、`全局设置`（`模型与隐私设置`）。
+   - 未打开项目时，`00 概念与语义实验室` 可用于概念预热与微缩练习；`01–08` 正式工作台列表呈现引导空态提示或禁用态（须带 `aria-disabled` 与文字说明“打开或创建项目后可用”）。
    - 底部固定紧凑型 `本地引擎状态` 条：正常时显示绿点与版本摘要，断连/异常时高亮并提供一键检查/展开诊断。
 2. **统一右侧辅助栏（`UnifiedAssistantRail`）**：
-   - 默认宽度 `320px`，支持顶栏开关收起为 `0px`；展开时顶部提供标准 `role="tablist"`：`课程导师`（`MentorPanel`）与 `AI 助手`（`AgentPanel`）。
+   - 默认宽度 `320px`，支持顶栏开关收起为 `0px`；展开态顶栏按钮显示 `收起右侧栏`，收起态（如 `13B` / `13C` 宽屏实验模式）必须同步切为 `展开右侧栏`。展开时顶部提供标准 `role="tablist"`：`课程导师`（`MentorPanel`）与 `AI 助手`（`AgentPanel`）。
    - 两个 Tab 切换时使用 CSS 显隐或受控挂载策略保持未提交输入框草稿与已展开提示状态；从学习路线图点击某关卡进入模块时，自动展开右侧栏并切换至 `课程导师` Tab。
 3. **顶栏与上下文抽屉（`ContextTopBar` + `WorkspaceDrawers`）**：
    - 检查点恢复（`ProjectCheckpointRestorePanel`）与后台任务列表（`durable-job`）不再平铺在工作台下方或上方，改为顶栏两个带计数徽标的胶囊按钮，点击后以右侧/顶部抽屉展开。
@@ -26,8 +26,10 @@ chips:
 5. **四阶段学习主干与单轨筛选（`FourStageLearningBackbone`）**：
    - 学习门户（`learning`）按 `① 建立坐标 Map → ② 概念微实验室 Lab → ③ 真实引擎实操 Studio → ④ 架构选型 Architect` 组织；案例切换严格遵循单轨渲染（选定赛道后主行动按钮与阶段引导随当前赛道同步），同时兼容保留既有 `data-testid="learning-path-task"`（9 个）与 `learning-start-example` 回归契约。
    - 在 `01–08` 真实工作台顶部展示可折叠的 `TaskPrimerCard`（1 分钟先导卡 + 离线自评）与 `StageQuadrantPill`（四象坐标胶囊），不再把关键概念阅读藏匿于 320px 窄栏折叠区；右侧 `AI 助手` Tab 顶部展示 `Agent Harness` 四层透明护栏条。
+   - **工作台协同单主 CTA 与防剧透底线**：展开 `TaskPrimerCard` 时，仅底栏主行动按钮允许使用 `--accent-primary` 实心主样式，工作台编辑区内的重跑/触发按钮（如 `重跑体检与推导`）须降级为 `Button / Secondary`；未作答自评题（如 `Q2 待答`）仅呈现题干与选项，严禁提前泄出答案；界面面向终端用户，严禁残余内部研发备注或测试标识。
 6. **全流程概念微实验室与诚实边界（`InteractiveConceptMicroLab`）**：
    - `00 概念与语义实验室` 内所有专业名词微实验统一采用 **POE 三段式交互（预测 Predict → 拨动开关观察 Observe → 实证解释 Explain）** 与实时图谱反馈，且必须显式附带**引擎边界声明条**，清楚区分“教学微推演（含 OWL 7 特征 / LPG 遍历 / Writeback 断路器 / Agent Harness）”与“本机 `01–04` 生产引擎边界（RDFS + 一阶段规则 + pySHACL）”，严禁误导用户以为生产引擎已开放 OWL DL/RL 推理或外部系统写回。
+   - **微实验量化口径与并排高亮约束**：`Lab 3` 固定为 `10 项微实验`（OWL 7 大属性特征 + 3 组共 4 项核心公理对照），进度胶囊严格计数 `x / 10`；当两项微实验并排对照呈现（如 `13C` 同屏对照 `Lab 4` 与 `Lab 5（并排对照）`）时，仅主激活实验标签使用实心主色填充，并排对照标签采用描边次级高亮；实时微图谱节点与对比容器须留足内边距严禁边界溢出，且所有节点/徽标字号 `>= 11px`。
 
 ## Why it holds
 
@@ -39,5 +41,6 @@ chips:
 
 ## Where it's used
 
-- `design/prototypes/OntoLearn-Studio-Prototype-v2.pen`（`Component / AppShell`）
+- `design/prototypes/OntoLearn-Studio-Prototype-v2.pen`（`Component / AppShell`、`11 V2*`、`12 W7*` 与 `13 W9*` `13A`–`13E` 标杆画板）
 - `apps/desktop/src/renderer/src/shell/`（`W6-1` / `W6-2` 创建）
+- `apps/desktop/src/renderer/src/learning/purple-book/` 与 `apps/desktop/src/renderer/src/foundation/labs/`（`W9` 创建）
