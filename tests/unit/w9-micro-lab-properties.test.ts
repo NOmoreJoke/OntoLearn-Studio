@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
+  OWL_COMPLETED_THRESHOLD,
   computeSymmetricClosure,
   computeTransitiveClosure,
   detectAsymmetricConflicts,
@@ -53,7 +54,7 @@ function edgeSignatures(edges: readonly MicroLabEdge[]): Set<string> {
 }
 
 describe('W9 micro-lab deterministic properties (fast-check)', () => {
-  it('transitive closure is idempotent and monotonic over arbitrary graphs', () => {
+  it('transitive closure is idempotent, monotonic, and satisfies 2-hop composition oracle', () => {
     fc.assert(
       fc.property(graphArb, (edges) => {
         const onceDerived = computeTransitiveClosure(edges)
@@ -63,6 +64,15 @@ describe('W9 micro-lab deterministic properties (fast-check)', () => {
         const expandedSigs = edgeSignatures(expanded)
         for (const e of edges) {
           expect(expandedSigs.has(`${e.subjectId}|${e.predicateId}|${e.objectId}`)).toBe(true)
+        }
+        for (const e1 of expanded) {
+          for (const e2 of expanded) {
+            if (e1.predicateId === e2.predicateId && e1.objectId === e2.subjectId) {
+              expect(expandedSigs.has(`${e1.subjectId}|${e1.predicateId}|${e2.objectId}`)).toBe(
+                true,
+              )
+            }
+          }
         }
       }),
       { numRuns: 100 },
@@ -107,6 +117,40 @@ describe('W9 micro-lab deterministic properties (fast-check)', () => {
   it('covers all 10 OWL characteristics/axioms including Functional OWA sameAs vs SHACL conflict', () => {
     expect(OWL_CHARACTERISTIC_SPECS).toHaveLength(10)
 
+    const transitiveSpec = OWL_CHARACTERISTIC_SPECS.find((s) => s.id === 'transitive')!
+    expect(
+      evaluateOwlMicroLab(transitiveSpec, { enabled: true }).derivedEdges.length,
+    ).toBeGreaterThan(0)
+
+    const symmetricSpec = OWL_CHARACTERISTIC_SPECS.find((s) => s.id === 'symmetric')!
+    expect(
+      evaluateOwlMicroLab(symmetricSpec, { enabled: true }).derivedEdges.length,
+    ).toBeGreaterThan(0)
+
+    const asymmetricSpec = OWL_CHARACTERISTIC_SPECS.find((s) => s.id === 'asymmetric')!
+    const asymState = evaluateOwlMicroLab(asymmetricSpec, { enabled: true, extraReverseEdge: true })
+    expect(asymState.conflicts[0]?.code).toBe('CONFLICT_ASYMMETRIC')
+
+    const inverseSpec = OWL_CHARACTERISTIC_SPECS.find((s) => s.id === 'inverse-of')!
+    expect(evaluateOwlMicroLab(inverseSpec, { enabled: true }).derivedEdges.length).toBeGreaterThan(
+      0,
+    )
+
+    const disjointSpec = OWL_CHARACTERISTIC_SPECS.find((s) => s.id === 'disjoint-with')!
+    expect(
+      evaluateOwlMicroLab(disjointSpec, { enabled: true, extraDisjointClass: true }).conflicts[0]
+        ?.code,
+    ).toBe('CONFLICT_DISJOINT_CLASS')
+
+    const quantifierSpec = OWL_CHARACTERISTIC_SPECS.find((s) => s.id === 'some-all-values')!
+    expect(
+      evaluateOwlMicroLab(quantifierSpec, { enabled: true, missingEngine: true }).conflicts,
+    ).toEqual([])
+    expect(
+      evaluateOwlMicroLab(quantifierSpec, { enabled: true, forbiddenPart: true }).conflicts[0]
+        ?.code,
+    ).toBe('CONFLICT_ALL_VALUES_FROM')
+
     const functionalSpec = OWL_CHARACTERISTIC_SPECS.find((s) => s.id === 'functional')!
     const owaState = evaluateOwlMicroLab(functionalSpec, { enabled: true })
     expect(owaState.conflicts).toEqual([])
@@ -114,9 +158,11 @@ describe('W9 micro-lab deterministic properties (fast-check)', () => {
 
     const diffState = evaluateOwlMicroLab(functionalSpec, { enabled: true, differentFrom: true })
     expect(diffState.conflicts[0]?.code).toBe('CONFLICT_FUNCTIONAL_DIFFERENT_FROM')
+    expect(diffState.sameAsPairs).toEqual([['member/M-018', 'member/M-209']])
 
     const shaclState = evaluateOwlMicroLab(functionalSpec, { enabled: true, shaclMaxCount1: true })
     expect(shaclState.conflicts[0]?.code).toBe('CONFLICT_SHACL_MAX_COUNT')
+    expect(shaclState.sameAsPairs).toEqual([['member/M-018', 'member/M-209']])
   })
 
   it('selection decision tree has zero dead ends across all combinations', () => {
@@ -167,5 +213,19 @@ describe('W9 micro-lab deterministic properties (fast-check)', () => {
     const failRes = microLabProgressStore.addStepTriple('step-02', unrelated)
     expect(failRes.satisfied).toBe(false)
     expect(microLabProgressStore.getSnapshot().completedSteps['step-02']).toBeUndefined()
+
+    // Lab 3 completion threshold requires >= 7 OWL items (1 item must not mark Lab 3 done)
+    microLabProgressStore.markOwlItemCompleted('transitive')
+    expect(microLabProgressStore.getSnapshot().completedLabs['lab-03-owl-semantics']).toBe(false)
+    for (const spec of OWL_CHARACTERISTIC_SPECS.slice(0, OWL_COMPLETED_THRESHOLD)) {
+      microLabProgressStore.markOwlItemCompleted(spec.id)
+    }
+    expect(microLabProgressStore.getSnapshot().completedLabs['lab-03-owl-semantics']).toBe(true)
+
+    // Explicit clearTriples enters userCleared state and resets completed steps cleanly
+    microLabProgressStore.clearTriples()
+    expect(microLabProgressStore.getSnapshot().triples).toEqual([])
+    expect(microLabProgressStore.getSnapshot().userCleared).toBe(true)
+    expect(microLabProgressStore.getSnapshot().completedSteps).toEqual({})
   })
 })

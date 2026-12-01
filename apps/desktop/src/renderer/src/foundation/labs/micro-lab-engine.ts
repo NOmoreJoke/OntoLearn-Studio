@@ -294,13 +294,16 @@ export function evaluateOwlMicroLab(
     case 'functional': {
       if (options.enabled) {
         if (options.shaclMaxCount1) {
+          sameAsPairs.push(['member/M-018', 'member/M-209'])
           conflicts.push({
             code: 'CONFLICT_SHACL_MAX_COUNT',
             message:
               'SHACL sh:maxCount 1 封闭世界拦截：订单 #SO-101 的「下单会员」出现了 2 个值（#M-018 与 #M-209），禁止入库！',
             edgeIds: assertedEdges.map((e) => e.id),
           })
-          traceLogs.push('切换为 SHACL maxCount=1（CWA）后，立即拦截多值脏数据。')
+          traceLogs.push(
+            'OWA 默认推理仍推出 #M-018 owl:sameAs #M-209；同时 SHACL sh:maxCount 1（CWA）独立触发基数违规拦截，两层互补而非替代。',
+          )
         } else if (options.differentFrom) {
           conflicts.push({
             code: 'CONFLICT_FUNCTIONAL_DIFFERENT_FROM',
@@ -517,17 +520,44 @@ export function evaluateFoundationStepTarget(
   }
 }
 
+export const OWL_COMPLETED_THRESHOLD = 7
+
 export interface MicroLabProgressSnapshot {
   triples: readonly SandboxTriple[]
+  userCleared: boolean
   completedSteps: Readonly<Record<string, boolean>>
   reified: boolean
   completedOwlItems: Readonly<Record<string, boolean>>
   completedLabs: Readonly<Record<ConceptLabId, boolean>>
 }
 
+const ALL_STEP_IDS: readonly FoundationMicroStepId[] = [
+  'step-01',
+  'step-02',
+  'step-03',
+  'step-04',
+  'step-05',
+  'step-06',
+]
+
+function recomputeStepsFromTriples(
+  previous: Readonly<Record<string, boolean>>,
+  triples: readonly SandboxTriple[],
+  reified: boolean,
+): Record<string, boolean> {
+  const next: Record<string, boolean> = {}
+  for (const id of ALL_STEP_IDS) {
+    if (previous[id] && evaluateFoundationStepTarget(id, triples, reified).satisfied) {
+      next[id] = true
+    }
+  }
+  return next
+}
+
 class MicroLabProgressStore {
   #state: MicroLabProgressSnapshot = {
     triples: [],
+    userCleared: false,
     completedSteps: {},
     reified: false,
     completedOwlItems: {},
@@ -556,6 +586,7 @@ class MicroLabProgressStore {
   }
 
   ensureStepPreset(preset: SandboxTriple) {
+    if (this.#state.userCleared) return
     if (this.#state.triples.some((t) => t.id === preset.id)) return
     this.#state = {
       ...this.#state,
@@ -575,12 +606,11 @@ class MicroLabProgressStore {
     const nextCompletedSteps = evaluation.satisfied
       ? { ...this.#state.completedSteps, [stepId]: true }
       : this.#state.completedSteps
-    const allStepsDone = (
-      ['step-01', 'step-02', 'step-03', 'step-04', 'step-05', 'step-06'] as const
-    ).every((id) => Boolean(nextCompletedSteps[id]))
+    const allStepsDone = ALL_STEP_IDS.every((id) => Boolean(nextCompletedSteps[id]))
 
     this.#state = {
       ...this.#state,
+      userCleared: false,
       triples: nextTriples,
       completedSteps: nextCompletedSteps,
       completedLabs: allStepsDone
@@ -592,9 +622,22 @@ class MicroLabProgressStore {
   }
 
   removeTriple(id: string) {
+    const nextTriples = this.#state.triples.filter((item) => item.id !== id)
+    const nextCompletedSteps = recomputeStepsFromTriples(
+      this.#state.completedSteps,
+      nextTriples,
+      this.#state.reified,
+    )
+    const allStepsDone = ALL_STEP_IDS.every((stepId) => Boolean(nextCompletedSteps[stepId]))
     this.#state = {
       ...this.#state,
-      triples: this.#state.triples.filter((item) => item.id !== id),
+      userCleared: nextTriples.length === 0,
+      triples: nextTriples,
+      completedSteps: nextCompletedSteps,
+      completedLabs: {
+        ...this.#state.completedLabs,
+        'lab-02-triples-clinic': allStepsDone,
+      },
     }
     this.#emit()
   }
@@ -602,7 +645,14 @@ class MicroLabProgressStore {
   clearTriples() {
     this.#state = {
       ...this.#state,
+      userCleared: true,
       triples: [],
+      reified: false,
+      completedSteps: {},
+      completedLabs: {
+        ...this.#state.completedLabs,
+        'lab-02-triples-clinic': false,
+      },
     }
     this.#emit()
   }
@@ -613,11 +663,20 @@ class MicroLabProgressStore {
       ...this.#state.triples,
       ...reifiedTriples.filter((t) => !existing.has(t.id)),
     ]
+    const nextCompletedSteps: Record<string, boolean> = {
+      ...this.#state.completedSteps,
+      'step-05': true,
+    }
+    const allStepsDone = ALL_STEP_IDS.every((stepId) => Boolean(nextCompletedSteps[stepId]))
     this.#state = {
       ...this.#state,
+      userCleared: false,
       reified: true,
       triples: nextTriples,
-      completedSteps: { ...this.#state.completedSteps, 'step-05': true },
+      completedSteps: nextCompletedSteps,
+      completedLabs: allStepsDone
+        ? { ...this.#state.completedLabs, 'lab-02-triples-clinic': true }
+        : this.#state.completedLabs,
     }
     this.#emit()
   }
@@ -629,7 +688,7 @@ class MicroLabProgressStore {
       ...this.#state,
       completedOwlItems: nextOwl,
       completedLabs:
-        count >= 1
+        count >= OWL_COMPLETED_THRESHOLD
           ? { ...this.#state.completedLabs, 'lab-03-owl-semantics': true }
           : this.#state.completedLabs,
     }
@@ -648,6 +707,7 @@ class MicroLabProgressStore {
   resetForTests() {
     this.#state = {
       triples: [],
+      userCleared: false,
       completedSteps: {},
       reified: false,
       completedOwlItems: {},

@@ -168,8 +168,15 @@ def _verify_course(root: Path) -> dict:
         hint_texts = [h.get("text", "") for h in task.get("hints", []) if h.get("level", 0) >= 2]
         for reading in task.get("readings", []):
             content = reading.get("content", "")
+            scan_fields = [reading.get("title", ""), reading.get("summary", ""), content]
+            for item in reading.get("selfAssessment") or ():
+                scan_fields.append(item.get("question", ""))
+                scan_fields.append(item.get("explanation", ""))
+                for opt in item.get("options", ()):
+                    scan_fields.append(opt.get("text", ""))
+            combined_reading = "\n".join(scan_fields)
             for fragment in READING_FORBIDDEN_FRAGMENTS:
-                if fragment in content:
+                if fragment in combined_reading:
                     raise ValueError("Reading discloses practice steps: " + reading["id"])
             for text in hint_texts:
                 if text and text in content:
@@ -200,8 +207,8 @@ def _verify_glossary(root: Path) -> dict:
         ):
             raise ValueError("Glossary aliases must be a non-empty string list: " + term)
         category = entry.get("category")
-        if category is not None and category not in GLOSSARY_CATEGORIES:
-            raise ValueError("Unknown glossary category: " + term)
+        if category not in GLOSSARY_CATEGORIES:
+            raise ValueError("Unknown or missing glossary category: " + term)
         cross_paradigm = entry.get("crossParadigm")
         if cross_paradigm is not None:
             if not isinstance(cross_paradigm, dict) or not cross_paradigm:

@@ -46,7 +46,7 @@
 - **核心改动**：
   1. 学习首页顶部引入 **四阶段主干导航（`Map | Lab | Studio | Architect`）**；
   2. `Map` 视图展示 **紫皮书四象本体定位图（静态/动态 × 严谨/务实）** 与 **同场景四象切换卡**（知味茶饮超时客诉 / 设备高危告警）；
-  3. 案例赛道切换改为**严格单轨**：选中 `Lv.1` 仅展示茶饮路线与 `Lab 1–6` 直达入口，顶部主按钮联动“从知味茶饮 Lv.1 开始”；选中 `Lv.2` 仅展示设备运维 9 步路线与主按钮“从设备运维案例开始”（同时保持 `#learning-center`、`learning-start-example` 与恰好 9 个 `learning-path-task` 的 E2E 兼容性）；
+  3. 案例赛道切换采用**焦点单轨导航 + 向后兼容检查清单**：选中 `Lv.1` 聚焦茶饮路线与 `Lab 1–6` 直达入口并联动“从知味茶饮 Lv.1 开始”；选中 `Lv.2` 聚焦设备运维工程路径（`Map` / `Studio` 阶段同时保留 9 张实操路线卡片以严格向后兼容 L1 / W7既有 9 任务门禁断言）；
   4. `Architect` 视图落地 **交互式四象选型决策树**（3 步逐层二元排除 + 16 场景匹配表 + 3 种演进组合 + 4 大误区警示）与 **完整术语搜索 & 四社区术语翻译器**（取消 `slice(0, 8)` 硬截断）。
 
 ### `W9-2`：全流程概念微实验室矩阵（`Lab 2`–`Lab 6`）与目标真校验持久化（`W9-A` 第二步）
@@ -78,7 +78,7 @@
   - 更新 `packages/engine/src/ontolearn_engine/learning/baselines.py`、`service.py`、`tests/fixtures/product-baselines/manifest.json`（重算 SHA-256）；
   - 更新引擎与前端相关单测（保持旧 `offline-course-2` attempt 历史只读可加载、不迁移成绩）。
 - **核心改动**：
-  1. **`course.json` 升版至 `offline-course-3`**：保持 9 个实作任务 ID、检查器与四级提示不变；将 `REQUIRED_READINGS` 从 5 份扩充为 **9 份全覆盖或 8 份核心阅读**（重点补齐原缺失的 `quality` 挂载阅读《OWL/RDFS 推理与 SHACL 校验：开放世界与封闭世界的协同》，新增 `four-ontologies-map`、`rdf-vs-lpg-identity`、`palantir-action-boundary`、`agent-harness-governance`），严格通过 `READING_FORBIDDEN_FRAGMENTS` 反泄题检查；
+  1. **`course.json` 升版至 `offline-course-3`**：保持 9 个实作任务 ID、检查器与四级提示不变；将 `REQUIRED_READINGS` 从 5 份扩充为 **7 个任务共 10 份阅读（5 份核心必读 + 5 份可选进阶）**（重点补齐原缺失的 `quality` 挂载阅读《OWL/RDFS 推理与 SHACL 校验：开放世界与封闭世界的协同》，新增 `four-ontologies-map`、`rdf-vs-lpg-identity`、`palantir-action-boundary`、`agent-harness-governance`），严格通过 `READING_FORBIDDEN_FRAGMENTS` 反泄题检查；
   2. **`glossary.json` 升版至 `glossary-3`**：从 27 条扩充至 **39 条**（新增四象本体框架、本体五件套、TBox/ABox、封闭世界假设 CWA、标签属性图 LPG、图遍历、Writeback、Agent Harness、Proposal、Schema 漂移、GraphRAG，及 **OWL 七大属性特征词条组**），并为 22 个核心词条补齐可选字段 `crossParadigm`（对照 OWL / KG / Palantir / Agent）；
   3. **`commonErrors` 工程避坑升级**：按紫皮书第 3.9/4.9/5.9/6.9 节扩充 URI 漂移、动作级联死循环、源系统改字段断裂等反馈文案；
   4. **HTML 学习报告兼容**：验证 `T10` 导出包含 `courseVersion: offline-course-3` 与新增 `learningObservation` 自评记录。

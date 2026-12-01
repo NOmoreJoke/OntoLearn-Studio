@@ -2038,14 +2038,16 @@ export function App() {
                 </ol>
               )}
               {learningPortalStage === 'architect' && (
-                <QuadrantSelectorWizard
-                  onOpenLab={(labId) => {
-                    setActiveConceptLab(labId)
-                    setPrimaryView('foundation')
-                  }}
-                />
+                <>
+                  <QuadrantSelectorWizard
+                    onOpenLab={(labId) => {
+                      setActiveConceptLab(labId)
+                      setPrimaryView('foundation')
+                    }}
+                  />
+                  <CrossParadigmGlossary />
+                </>
               )}
-              <CrossParadigmGlossary />
             </section>
           </div>
         )}

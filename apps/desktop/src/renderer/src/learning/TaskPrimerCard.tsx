@@ -125,62 +125,76 @@ export function TaskPrimerCard({
                   )}
                 </div>
 
-                <p className="pb-muted">{reading.content}</p>
+                <p className="pb-muted">
+                  <strong>来源：</strong>
+                  {reading.sourceRef}
+                </p>
 
-                {reading.selfAssessment?.map((item, qIdx) => {
-                  const answered = taskState?.observations.answeredAssessments.find(
-                    (a) => a.readingId === reading.id && a.questionIndex === qIdx,
-                  )
-                  const live =
-                    snapshot?.lastAssessment &&
-                    snapshot.lastAssessment.readingId === reading.id &&
-                    snapshot.lastAssessment.questionIndex === qIdx
-                      ? snapshot.lastAssessment
-                      : undefined
-                  const outcome = live ?? answered
+                {opened || !controller || !taskState ? (
+                  <>
+                    <p className="pb-muted">{reading.content}</p>
 
-                  return (
-                    <fieldset key={qIdx} className="pb-wizard-step">
-                      <legend>
-                        Q{qIdx + 1} · {outcome ? (outcome.correct ? '已答对' : '已作答') : '待作答'}
-                      </legend>
-                      <p className="lab-prompt">{item.question}</p>
-                      <div className="w9-primer-options">
-                        {item.options.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            className={`pb-chip-btn${outcome?.selectedOptionId === opt.id ? ' is-active' : ''}`}
-                            data-testid={`task-primer-option-${reading.id}-${qIdx}-${opt.id}`}
-                            disabled={!controller || !taskState || disabled || snapshot?.busy}
-                            onClick={() =>
-                              void controller?.recordObservation(
-                                {
-                                  kind: 'self-assessment-answered',
-                                  readingId: reading.id,
-                                  questionIndex: qIdx,
-                                  selectedOptionId: opt.id,
-                                },
-                                activeTaskId,
-                              )
-                            }
-                          >
-                            {opt.text}
-                          </button>
-                        ))}
-                      </div>
-                      {live && (
-                        <p
-                          className={live.correct ? 'lab-verdict is-ok' : 'lab-verdict is-warn'}
-                          data-testid={`task-primer-outcome-${reading.id}-${qIdx}`}
-                        >
-                          {live.correct ? '回答正确。' : '回答不正确。'}
-                          {live.explanation}
-                        </p>
-                      )}
-                    </fieldset>
-                  )
-                })}
+                    {reading.selfAssessment?.map((item, qIdx) => {
+                      const answered = taskState?.observations.answeredAssessments.find(
+                        (a) => a.readingId === reading.id && a.questionIndex === qIdx,
+                      )
+                      const live =
+                        snapshot?.lastAssessment &&
+                        snapshot.lastAssessment.readingId === reading.id &&
+                        snapshot.lastAssessment.questionIndex === qIdx
+                          ? snapshot.lastAssessment
+                          : undefined
+                      const outcome = live ?? answered
+
+                      return (
+                        <fieldset key={qIdx} className="pb-wizard-step">
+                          <legend>
+                            Q{qIdx + 1} ·{' '}
+                            {outcome ? (outcome.correct ? '已答对' : '已作答') : '待作答'}
+                          </legend>
+                          <p className="lab-prompt">{item.question}</p>
+                          <div className="w9-primer-options">
+                            {item.options.map((opt) => (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                className={`pb-chip-btn${outcome?.selectedOptionId === opt.id ? ' is-active' : ''}`}
+                                data-testid={`task-primer-option-${reading.id}-${qIdx}-${opt.id}`}
+                                disabled={!controller || !taskState || disabled || snapshot?.busy}
+                                onClick={() =>
+                                  void controller?.recordObservation(
+                                    {
+                                      kind: 'self-assessment-answered',
+                                      readingId: reading.id,
+                                      questionIndex: qIdx,
+                                      selectedOptionId: opt.id,
+                                    },
+                                    activeTaskId,
+                                  )
+                                }
+                              >
+                                {opt.text}
+                              </button>
+                            ))}
+                          </div>
+                          {live && (
+                            <p
+                              className={live.correct ? 'lab-verdict is-ok' : 'lab-verdict is-warn'}
+                              data-testid={`task-primer-outcome-${reading.id}-${qIdx}`}
+                            >
+                              {live.correct ? '回答正确。' : '回答不正确。'}
+                              {live.explanation}
+                            </p>
+                          )}
+                        </fieldset>
+                      )
+                    })}
+                  </>
+                ) : (
+                  <p className="pb-muted" data-testid={`task-primer-locked-${reading.id}`}>
+                    点击右侧「记录已读并展开」后展示概念正文与离线自评题（与右侧导师状态实时同步）。
+                  </p>
+                )}
               </article>
             )
           })}

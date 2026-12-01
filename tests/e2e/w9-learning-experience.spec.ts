@@ -90,26 +90,39 @@ test('W9 learning experience: 4-stage portal, Lab 1-6 micro-labs, 04 primer/pill
       'RDFS 闭包 + 一阶段受控规则 + pySHACL',
     )
 
-    // FunctionalProperty: OWA emits owl:sameAs bridge without conflict, SHACL maxCount=1 triggers red conflict
+    // FunctionalProperty: POE strict gate before reveal, OWA emits owl:sameAs bridge without conflict, SHACL maxCount=1 keeps bridge AND triggers red conflict
     await page.getByTestId('owl-item-functional').click()
+    await expect(page.getByTestId('owl-toggle-enable')).toBeDisabled()
+    await expect(page.getByTestId('owl-explain-locked')).toBeVisible()
+    await expect(page.getByTestId('owl-step-explain')).not.toContainText('同一人只是有两个别名')
+
     await page.getByTestId('owl-predict-option').nth(1).click()
     await page.getByTestId('owl-submit-prediction').click()
     await expect(page.getByTestId('owl-predict-verdict')).toContainText('预测准确')
+    await expect(page.getByTestId('owl-toggle-enable')).toBeEnabled()
+
     await page.getByTestId('owl-toggle-enable').click()
+    await expect(page.getByTestId('owl-explain-unlocked')).toContainText('同一人只是有两个别名')
     await expect(page.getByTestId('graph-sameas-bridge')).toHaveCount(1)
     await expect(page.getByTestId('graph-conflict-alert')).toHaveCount(0)
     await maybeShot(page, 'w9-1440-lab3-owl-sameas.png')
 
     await page.getByTestId('owl-toggle-shacl-max1').click()
+    await expect(page.getByTestId('graph-sameas-bridge')).toHaveCount(1)
     await expect(page.getByTestId('graph-conflict-alert')).toContainText('CONFLICT_SHACL_MAX_COUNT')
 
-    // 3. Lab 4 + Lab 5 parallel & circuit breaker + Lab 6 aviation MC-001234 Layer 1-4 BLOCK
+    // 3. Lab 4 POE gate + Lab 5 parallel (single primary CTA + breaker) + Lab 6 aviation MC-001234 BLOCK
     await page.getByTestId('concept-lab-tab-lab-04-owa-shacl-drift').click()
     await expect(page.getByTestId('owa-shacl-drift-lab')).toBeVisible()
+    await expect(page.getByTestId('lab4-toggle-shacl')).toBeDisabled()
+    await expect(page.getByTestId('lab4-owa-locked')).toBeVisible()
+    await page.getByTestId('lab4-predict-infer').click()
+    await expect(page.getByTestId('lab4-owa-pass')).toBeVisible()
     await page.getByTestId('lab4-toggle-shacl').click()
     await expect(page.getByTestId('lab4-shacl-violation')).toBeVisible()
     await page.getByTestId('lab4-toggle-parallel-lab5').click()
     await expect(page.getByTestId('decision-loop-lab')).toBeVisible()
+    await expect(page.getByTestId('lab5-submit-eb01')).toHaveClass(/sandbox-secondary-btn/)
     await page.getByTestId('lab5-cascade-depth-4').click()
     await expect(page.getByTestId('lab5-circuit-breaker-status')).toContainText(
       'CIRCUIT_BREAKER_TRIPPED',
@@ -119,6 +132,9 @@ test('W9 learning experience: 4-stage portal, Lab 1-6 micro-labs, 04 primer/pill
     await page.getByTestId('concept-lab-tab-lab-06-agent-harness').click()
     await expect(page.getByTestId('agent-harness-lab')).toBeVisible()
     await expect(page.getByTestId('lab6-payload')).toContainText('MC-001234')
+    await page.getByTestId('lab6-step-run').click()
+    await expect(page.getByTestId('lab6-layer-results')).toBeVisible()
+    await page.getByTestId('lab6-sample-aviation-skip').click()
     await expect(page.getByTestId('lab6-layer-results')).toContainText('BLOCK')
 
     // Navigate back to learning center and re-enter Lab 2 -> verify progress persisted
@@ -151,10 +167,19 @@ test('W9 learning experience: 4-stage portal, Lab 1-6 micro-labs, 04 primer/pill
     await expect(page.getByTestId('stage-quadrant-pill')).toContainText('04 质量与推导')
     await expect(page.getByTestId('task-primer-card')).toBeVisible()
 
-    // Expand primer card -> verify non-spoilered Q1/Q2 -> answer Q1
+    // Expand primer card -> verify reading-opened gate, then open & verify non-spoilered Q1/Q2 -> answer Q1
     await page.getByTestId('task-primer-toggle').click()
     await expect(page.getByTestId('task-primer-reading-owa-cwa-and-tbox-abox')).toBeVisible()
+    await expect(page.getByTestId('task-primer-locked-owa-cwa-and-tbox-abox')).toBeVisible()
+    await page.getByTestId('task-primer-open-owa-cwa-and-tbox-abox').click()
+    await expect(page.getByTestId('task-primer-card')).toContainText('已读 1 / 1 份概念材料', {
+      timeout: 30000,
+    })
     await expect(page.getByTestId('task-primer-outcome-owa-cwa-and-tbox-abox-0')).toHaveCount(0)
+    await expect(page.getByTestId('task-primer-outcome-owa-cwa-and-tbox-abox-1')).toHaveCount(0)
+    await expect(page.getByTestId('task-primer-card')).not.toContainText(
+      'RDFS 推导在开放世界下不因漏填报错',
+    )
     await page.getByTestId('task-primer-option-owa-cwa-and-tbox-abox-0-b').click()
     await expect(page.getByTestId('task-primer-outcome-owa-cwa-and-tbox-abox-0')).toContainText(
       '回答正确。',
@@ -181,15 +206,30 @@ test('W9 learning experience: 4-stage portal, Lab 1-6 micro-labs, 04 primer/pill
     await page.getByTestId('mobile-nav-toggle').first().click()
     await page.getByTestId('nav-step-00').click()
     await expect(page.getByTestId('foundation-sandbox-page')).toBeVisible()
-    await page.getByTestId('concept-lab-tab-lab-03-owl-semantics').click()
-    await waitForMobileSidebarClosed(page)
-    await assertNoHorizontalOverflow(page)
-    await maybeShot(page, 'w9-390-lab3.png')
+    for (const labTab of [
+      'concept-lab-tab-lab-03-owl-semantics',
+      'concept-lab-tab-lab-04-owa-shacl-drift',
+      'concept-lab-tab-lab-05-decision-loop',
+      'concept-lab-tab-lab-06-agent-harness',
+    ] as const) {
+      await page.getByTestId(labTab).click()
+      await waitForMobileSidebarClosed(page)
+      await assertNoHorizontalOverflow(page)
+      if (labTab === 'concept-lab-tab-lab-03-owl-semantics') {
+        await maybeShot(page, 'w9-390-lab3.png')
+      }
+    }
 
     await page.getByTestId('mobile-nav-toggle').first().click()
     await page.getByTestId('nav-learning-center').click()
     await expect(page.getByTestId('learning-center')).toBeVisible()
     await waitForMobileSidebarClosed(page)
+    await assertNoHorizontalOverflow(page)
+    await page.getByTestId('w9-stage-map').click()
+    await assertNoHorizontalOverflow(page)
+    await page.getByTestId('w9-stage-studio').click()
+    await assertNoHorizontalOverflow(page)
+    await page.getByTestId('w9-stage-architect').click()
     await assertNoHorizontalOverflow(page)
     await maybeShot(page, 'w9-390-architect.png')
   } finally {

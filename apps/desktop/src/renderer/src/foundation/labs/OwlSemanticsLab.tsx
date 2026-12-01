@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { LiveTripleMiniGraph } from '../LiveTripleMiniGraph'
 import type { SandboxTriple } from '../foundation-types'
 import {
+  OWL_COMPLETED_THRESHOLD,
   OWL_LAB_ENGINE_BOUNDARY,
   evaluateOwlMicroLab,
   microLabProgressStore,
@@ -53,14 +54,16 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
   ]
 
   function updateOptions(patch: Partial<OwlLabOptions>) {
+    if (!isRevealed) return
+    const nextOptions: OwlLabOptions = {
+      ...(optionsByItem[spec.id] ?? { enabled: false }),
+      ...patch,
+    }
     setOptionsByItem((prev) => ({
       ...prev,
-      [spec.id]: {
-        ...(prev[spec.id] ?? { enabled: false }),
-        ...patch,
-      },
+      [spec.id]: nextOptions,
     }))
-    if (patch.enabled) {
+    if (nextOptions.enabled) {
       microLabProgressStore.markOwlItemCompleted(spec.id)
     }
   }
@@ -77,7 +80,8 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
           <h2>POE 互动推演：先预测，再拨动开关观察虚线推导与逻辑冲突</h2>
         </div>
         <span className="foundation-progress-pill" data-testid="owl-lab-progress">
-          已完成 {completedCount} / {OWL_CHARACTERISTIC_SPECS.length} 项
+          已完成 {completedCount} / {OWL_CHARACTERISTIC_SPECS.length} 项（达标需 ≥{' '}
+          {OWL_COMPLETED_THRESHOLD} 项）
         </span>
       </div>
 
@@ -149,10 +153,9 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
               disabled={!chosenPrediction}
               onClick={() => {
                 setRevealed((prev) => ({ ...prev, [spec.id]: true }))
-                microLabProgressStore.markOwlItemCompleted(spec.id)
               }}
             >
-              锁定预测并查看解析
+              锁定预测并解锁观察
             </button>
             {isRevealed && (
               <p
@@ -178,6 +181,7 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
                 className={`sandbox-primary-btn${options.enabled ? ' is-on' : ''}`}
                 data-testid="owl-toggle-enable"
                 aria-pressed={options.enabled}
+                disabled={!isRevealed}
                 onClick={() => updateOptions({ enabled: !options.enabled })}
               >
                 {options.enabled ? `✓ 已开启 ${spec.owlTerm}` : `开启 ${spec.owlTerm}`}
@@ -189,6 +193,7 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
                   className="sandbox-secondary-btn"
                   data-testid="owl-toggle-reverse-edge"
                   aria-pressed={Boolean(options.extraReverseEdge)}
+                  disabled={!isRevealed}
                   onClick={() =>
                     updateOptions({ enabled: true, extraReverseEdge: !options.extraReverseEdge })
                   }
@@ -205,6 +210,7 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
                   className="sandbox-secondary-btn"
                   data-testid="owl-toggle-self-loop"
                   aria-pressed={Boolean(options.extraSelfLoop)}
+                  disabled={!isRevealed}
                   onClick={() =>
                     updateOptions({ enabled: true, extraSelfLoop: !options.extraSelfLoop })
                   }
@@ -222,6 +228,7 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
                     className="sandbox-secondary-btn"
                     data-testid="owl-toggle-different-from"
                     aria-pressed={Boolean(options.differentFrom)}
+                    disabled={!isRevealed}
                     onClick={() =>
                       updateOptions({
                         enabled: true,
@@ -239,6 +246,7 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
                     className="sandbox-secondary-btn"
                     data-testid="owl-toggle-shacl-max1"
                     aria-pressed={Boolean(options.shaclMaxCount1)}
+                    disabled={!isRevealed}
                     onClick={() =>
                       updateOptions({
                         enabled: true,
@@ -260,7 +268,13 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
                   className="sandbox-secondary-btn"
                   data-testid="owl-toggle-disjoint-tag"
                   aria-pressed={Boolean(options.extraDisjointClass)}
-                  onClick={() => updateOptions({ extraDisjointClass: !options.extraDisjointClass })}
+                  disabled={!isRevealed}
+                  onClick={() =>
+                    updateOptions({
+                      enabled: true,
+                      extraDisjointClass: !options.extraDisjointClass,
+                    })
+                  }
                 >
                   {options.extraDisjointClass
                     ? '✓ 已同时打上「加盟店」类标签'
@@ -275,6 +289,7 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
                     className="sandbox-secondary-btn"
                     data-testid="owl-toggle-missing-engine"
                     aria-pressed={Boolean(options.missingEngine)}
+                    disabled={!isRevealed}
                     onClick={() =>
                       updateOptions({ enabled: true, missingEngine: !options.missingEngine })
                     }
@@ -288,6 +303,7 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
                     className="sandbox-secondary-btn"
                     data-testid="owl-toggle-forbidden-part"
                     aria-pressed={Boolean(options.forbiddenPart)}
+                    disabled={!isRevealed}
                     onClick={() =>
                       updateOptions({ enabled: true, forbiddenPart: !options.forbiddenPart })
                     }
@@ -309,7 +325,21 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
 
           <article className="lab-poe-step is-explain" data-testid="owl-step-explain">
             <span className="lab-step-badge">3 · EXPLAIN（反直觉坑）</span>
-            <p>{spec.antiIntuitionTrap}</p>
+            {isRevealed && options.enabled ? (
+              <div data-testid="owl-explain-unlocked">
+                <p>{spec.antiIntuitionTrap}</p>
+                <p className="pb-muted">
+                  <strong>本软件引擎边界：</strong>
+                  {spec.engineBoundaryNote}
+                </p>
+              </div>
+            ) : (
+              <p className="pb-muted" data-testid="owl-explain-locked">
+                {!isRevealed
+                  ? '步骤 1：请先在上方完成【预测（Predict）】并锁定，避免直接剧透答案。'
+                  : '步骤 2：预测已锁定！请拨动上方开关执行【观察（Observe）】，随后自动解锁实证解释。'}
+              </p>
+            )}
           </article>
         </div>
 

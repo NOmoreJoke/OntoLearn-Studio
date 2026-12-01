@@ -93,8 +93,7 @@ export function CrossParadigmGlossary({ initialTerm = '本体' }: CrossParadigmG
           <p className="pb-eyebrow">GLOSSARY & TRANSLATOR · 附录一跨范式对齐</p>
           <h3>完整术语检索 & 四社区术语翻译器</h3>
           <p className="pb-muted">
-            取消旧版前 8 条截断，完整覆盖全量术语并支持 OWL 语义 / 图谱 LPG / Palantir / Agent
-            四社区对照。
+            完整覆盖全量术语，并支持 OWL 语义 / 图谱 LPG / Palantir / Agent 四社区对照。
           </p>
         </div>
 

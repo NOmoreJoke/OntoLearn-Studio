@@ -58,12 +58,17 @@ export function FoundationSandboxPage({
   const stepMeta =
     FOUNDATION_MICRO_STEPS.find((s) => s.id === activeStep) ?? FOUNDATION_MICRO_STEPS[0]!
   const currentMode: SandboxMode = modeOverride[activeStep] ?? stepMeta.recommendedMode
-  const triples = progress.triples.length > 0 ? progress.triples : [INITIAL_STEP_TRIPLE[activeStep]]
+  const triples =
+    progress.triples.length > 0
+      ? progress.triples
+      : progress.userCleared
+        ? []
+        : [INITIAL_STEP_TRIPLE[activeStep]]
   const completedCount = FOUNDATION_MICRO_STEPS.filter((s) => progress.completedSteps[s.id]).length
 
   function addTripleAndEvaluate(triple: SandboxTriple) {
-    // Seed initial preset if user hasn't mutated store yet so step-03 entity+literal check works smoothly
-    if (progress.triples.length === 0) {
+    // Seed initial preset only on pristine initial state so clearing canvas keeps canvas empty
+    if (progress.triples.length === 0 && !progress.userCleared) {
       microLabProgressStore.ensureStepPreset(INITIAL_STEP_TRIPLE[activeStep])
     }
     const verdict = microLabProgressStore.addStepTriple(activeStep, triple)
@@ -285,7 +290,7 @@ export function FoundationSandboxPage({
           </div>
           <div className={sideBySideLab5 ? 'lab-parallel-grid' : undefined}>
             <OwaShaclDriftLab />
-            {sideBySideLab5 && <DecisionLoopLab />}
+            {sideBySideLab5 && <DecisionLoopLab inParallelCompare />}
           </div>
         </div>
       )}

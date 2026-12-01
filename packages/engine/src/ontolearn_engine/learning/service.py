@@ -542,12 +542,21 @@ class LearningService:
         )
         return updated, feedback
 
-    def report_record(self, attempt: Attempt) -> dict:
+    def report_record(
+        self,
+        attempt: Attempt,
+        *,
+        course_version: str | None = None,
+        course_extension_version: str | None = None,
+        manifest_sha256: str | None = None,
+    ) -> dict:
         """Whitelisted projection for T10; caller persists it through T01 only.
 
         The existing projection keys stay unchanged; the bound content versions
         are added so a report can be tied to manifest SHA + courseVersion +
         courseExtensionVersion instead of the unchanged fixture version string.
+        When projecting historical attempts, callers may supply persisted
+        version/digest metadata so prior course-2 records are not mislabeled.
         """
         return {
             "context": asdict(attempt.context),
@@ -557,7 +566,7 @@ class LearningService:
             "independentTransferSuccess": attempt.independent_transfer_success,
             "checkStatus": attempt.check_status,
             "evidenceIds": list(attempt.evidence_ids),
-            "courseVersion": self.course_version,
-            "courseExtensionVersion": self.course_extension_version,
-            "manifestSha256": self.manifest_sha256,
+            "courseVersion": course_version or self.course_version,
+            "courseExtensionVersion": course_extension_version or self.course_extension_version,
+            "manifestSha256": manifest_sha256 or self.manifest_sha256,
         }

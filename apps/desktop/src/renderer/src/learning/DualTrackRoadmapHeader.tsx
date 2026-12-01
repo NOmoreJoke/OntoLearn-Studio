@@ -170,9 +170,9 @@ export function DualTrackRoadmapHeader({
       {selectedTrack === 'equipment' && (
         <div className="w9-studio-track-summary" data-testid="w9-equipment-track-banner">
           <div>
-            <strong>已切换至 Lv.2 单轨工程路径：智能工厂 · 设备运维与告警闭环</strong>
+            <strong>当前聚焦 Lv.2 工程实操路径：智能工厂 · 设备运维与告警闭环</strong>
             <p className="pb-muted">
-              本赛道直连 01–08 真实引擎工作台（9 项检查 + 独立迁移考核 + 1 分钟任务先导卡）。
+              直连下方 01–08 真实引擎工作台（9 项检查 + 独立迁移考核 + 1 分钟任务先导卡）。
             </p>
           </div>
           {onOpenConceptLab && (

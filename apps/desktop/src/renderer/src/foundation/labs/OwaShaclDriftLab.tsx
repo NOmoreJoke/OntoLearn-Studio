@@ -28,10 +28,7 @@ export function OwaShaclDriftLab() {
             className={`pb-chip-btn${subLab === 'owa-shacl' ? ' is-active' : ''}`}
             data-testid="lab4-tab-owa"
             aria-selected={subLab === 'owa-shacl'}
-            onClick={() => {
-              setSubLab('owa-shacl')
-              microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
-            }}
+            onClick={() => setSubLab('owa-shacl')}
           >
             实验 A：OWA vs SHACL
           </button>
@@ -41,10 +38,7 @@ export function OwaShaclDriftLab() {
             className={`pb-chip-btn${subLab === 'tbox-abox' ? ' is-active' : ''}`}
             data-testid="lab4-tab-tbox"
             aria-selected={subLab === 'tbox-abox'}
-            onClick={() => {
-              setSubLab('tbox-abox')
-              microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
-            }}
+            onClick={() => setSubLab('tbox-abox')}
           >
             实验 B：TBox / ABox 分离
           </button>
@@ -54,10 +48,7 @@ export function OwaShaclDriftLab() {
             className={`pb-chip-btn${subLab === 'schema-drift' ? ' is-active' : ''}`}
             data-testid="lab4-tab-drift"
             aria-selected={subLab === 'schema-drift'}
-            onClick={() => {
-              setSubLab('schema-drift')
-              microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
-            }}
+            onClick={() => setSubLab('schema-drift')}
           >
             实验 C：Schema 漂移拦截
           </button>
@@ -67,31 +58,25 @@ export function OwaShaclDriftLab() {
       {subLab === 'owa-shacl' && (
         <div className="lab-cards-grid" data-testid="lab4-owa-shacl-panel">
           <article className="lab-poe-step">
-            <span className="lab-step-badge">实验 A · LX-01 概念预热</span>
+            <span className="lab-step-badge">实验 A · 开放世界预测（知味茶饮）</span>
             <p className="lab-prompt">
-              定义 <code>assignedTo rdfs:domain Equipment</code> 且 <code>rdfs:range Person</code>
-              ，现在录入 <code>equipment/001</code> 却漏填负责人，RDFS 推理会报错吗？
+              定义 <code>orderAtStore rdfs:domain StoreOrder</code> 且 <code>rdfs:range Store</code>
+              ，现在录入订单 <code>#SO-204</code> 却漏填下单门店，RDFS 推理会报错吗？
             </p>
             <div className="lab-option-list">
               <button
                 type="button"
                 className={`lab-option-btn${owaPredict === 'error' ? ' is-selected' : ''}`}
                 data-testid="lab4-predict-error"
-                onClick={() => {
-                  setOwaPredict('error')
-                  microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
-                }}
+                onClick={() => setOwaPredict('error')}
               >
-                会立即报“缺少负责人”错误
+                会立即报“缺少下单门店”错误
               </button>
               <button
                 type="button"
                 className={`lab-option-btn${owaPredict === 'infer' ? ' is-selected' : ''}`}
                 data-testid="lab4-predict-infer"
-                onClick={() => {
-                  setOwaPredict('infer')
-                  microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
-                }}
+                onClick={() => setOwaPredict('infer')}
               >
                 不会报错！domain/range 只在有边时推导类型，漏填靠 SHACL 拦截
               </button>
@@ -99,8 +84,8 @@ export function OwaShaclDriftLab() {
             {owaPredict && (
               <p className={owaPredict === 'infer' ? 'lab-verdict is-ok' : 'lab-verdict is-warn'}>
                 {owaPredict === 'infer'
-                  ? '正确！开放世界默认“只是还没填”，RDFS 只做推导；必须叠加密集度 SHACL (CWA) 才会报错。'
-                  : '常见误区！RDFS domain/range 不是必填校验，只有开启右侧 SHACL minCount=1 才会拦截漏填。'}
+                  ? '正确！开放世界默认“只是还没填”，RDFS 只做推导；必须叠加必填约束（SHACL sh:minCount 1，CWA）才会报错。'
+                  : '常见误区！RDFS domain/range 不是必填校验，只有开启右侧 SHACL sh:minCount 1 才会拦截漏填。'}
               </p>
             )}
           </article>
@@ -112,28 +97,38 @@ export function OwaShaclDriftLab() {
               className="sandbox-primary-btn"
               data-testid="lab4-toggle-shacl"
               aria-pressed={enableShacl}
+              disabled={!owaPredict}
               onClick={() => {
-                setEnableShacl((old) => !old)
-                microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
+                setEnableShacl((old) => {
+                  const next = !old
+                  if (next) microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
+                  return next
+                })
               }}
             >
               {enableShacl
                 ? '✓ 已开启 SHACL sh:minCount 1 (CWA)'
                 : '开启 SHACL sh:minCount 1 (CWA)'}
             </button>
-            <div className={enableShacl ? 'graph-conflict-box' : 'lab-verdict is-ok'}>
-              {enableShacl ? (
-                <p data-testid="lab4-shacl-violation">
-                  <strong>[SHACL Violation]</strong> 订单 #SO-204 缺少 <code>orderAtStore</code>
-                  （minCount 1）；设备 #003 缺少 <code>name</code>。入库门禁阻断提交！
-                </p>
-              ) : (
-                <p data-testid="lab4-owa-pass">
-                  <strong>[OWA 模式]</strong> 即使 #SO-204 缺少下单门店、#001 缺少负责人，RDFS
-                  也不报错；它仅依据已有事实继续推导 <code>domain/range</code> 所属类型。
-                </p>
-              )}
-            </div>
+            {!owaPredict ? (
+              <div className="lab-verdict is-warn" data-testid="lab4-owa-locked">
+                <p>请先在左侧完成【预测】选择，再开启 SHACL 约束对照，避免提前剧透结果。</p>
+              </div>
+            ) : (
+              <div className={enableShacl ? 'graph-conflict-box' : 'lab-verdict is-ok'}>
+                {enableShacl ? (
+                  <p data-testid="lab4-shacl-violation">
+                    <strong>[SHACL Violation]</strong> 订单 #SO-204 缺少 <code>orderAtStore</code>（
+                    <code>sh:minCount 1</code> 必填违规）；入库门禁阻断提交！
+                  </p>
+                ) : (
+                  <p data-testid="lab4-owa-pass">
+                    <strong>[OWA 模式]</strong> 即使订单 #SO-204 缺少下单门店，RDFS
+                    也不会报错；它仅依据已有边继续推导 <code>domain/range</code> 所属类型。
+                  </p>
+                )}
+              </div>
+            )}
           </article>
         </div>
       )}
@@ -155,7 +150,10 @@ export function OwaShaclDriftLab() {
                 type="button"
                 className={`pb-chip-btn${changeKind === 'tbox' ? ' is-active' : ''}`}
                 data-testid="lab4-change-tbox"
-                onClick={() => setChangeKind('tbox')}
+                onClick={() => {
+                  setChangeKind('tbox')
+                  microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
+                }}
               >
                 修改 TBox（结构定义）：调整 BlackGoldMember 父类
               </button>
@@ -190,7 +188,10 @@ export function OwaShaclDriftLab() {
                 type="button"
                 className={`pb-chip-btn${!driftMitigated ? ' is-active' : ''}`}
                 data-testid="lab4-drift-silent"
-                onClick={() => setDriftMitigated(false)}
+                onClick={() => {
+                  setDriftMitigated(false)
+                  microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
+                }}
               >
                 无防护脚本（静默失效）
               </button>

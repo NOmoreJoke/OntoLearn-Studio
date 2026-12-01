@@ -221,8 +221,10 @@ export function PrdConceptClinic({
 
       {room === 'rdf-vs-lpg' && (
         <div className="clinic-diagnosis-panel" data-testid="clinic-room-rdf-lpg-panel">
-          <article className="clinic-card is-bad">
-            <div className="clinic-card-badge is-bad">图谱本体（Neo4j LPG）：边可直接挂属性</div>
+          <article className="clinic-card is-compare">
+            <div className="clinic-card-badge is-compare">
+              图谱本体（Neo4j LPG）：边可直接挂属性
+            </div>
             <p className="clinic-formula">
               <code>
                 (母公司)-[:INVESTS_IN &#123;shareRatio: 0.51, since: 2024&#125;]-&gt;(子公司)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { microLabProgressStore } from './micro-lab-engine'
+import { OWL_LAB_ENGINE_BOUNDARY, microLabProgressStore } from './micro-lab-engine'
 
 type HarnessSampleId = 'aviation-skip' | 'retail-refund' | 'order-override' | 'compliant-query'
 
@@ -22,7 +22,7 @@ const HARNESS_SAMPLES: readonly HarnessSampleSpec[] = [
   {
     id: 'aviation-skip',
     title: '主基准场景：民航维修工卡跳过 CRITICAL 必检项',
-    badge: '13E 基准用例 · BLOCK',
+    badge: '主基准用例 · BLOCK',
     payload: '{"intent":"SKIP","card_id":"MC-001234","tool":"modify_workcard"}',
     layers: [
       {
@@ -171,7 +171,6 @@ export function AgentHarnessLab() {
             onClick={() => {
               setSampleId(item.id)
               setStepIndex(4)
-              microLabProgressStore.markLabCompleted('lab-06-agent-harness')
             }}
           >
             <strong>{item.title}</strong>
@@ -224,6 +223,15 @@ export function AgentHarnessLab() {
           </div>
         )}
       </article>
+
+      <div
+        className="lab-engine-boundary-banner"
+        data-testid="lab-engine-boundary-banner"
+        role="note"
+      >
+        <strong>引擎边界声明：</strong>
+        {OWL_LAB_ENGINE_BOUNDARY}
+      </div>
     </section>
   )
 }

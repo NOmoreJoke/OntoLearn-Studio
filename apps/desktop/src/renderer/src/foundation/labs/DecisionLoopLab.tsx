@@ -1,7 +1,11 @@
 import { useState } from 'react'
-import { microLabProgressStore } from './micro-lab-engine'
+import { OWL_LAB_ENGINE_BOUNDARY, microLabProgressStore } from './micro-lab-engine'
 
 type WritebackMode = 'sync' | 'async' | 'batch'
+
+export type DecisionLoopLabProps = {
+  inParallelCompare?: boolean
+}
 
 const WRITEBACK_METRICS: Readonly<
   Record<
@@ -32,7 +36,7 @@ const WRITEBACK_METRICS: Readonly<
   },
 }
 
-export function DecisionLoopLab() {
+export function DecisionLoopLab({ inParallelCompare = false }: DecisionLoopLabProps) {
   const [eventClicks, setEventClicks] = useState(0)
   const [cascadeDepth, setCascadeDepth] = useState(1)
   const [writebackMode, setWritebackMode] = useState<WritebackMode>('async')
@@ -66,11 +70,14 @@ export function DecisionLoopLab() {
           <div className="lab-toggle-group">
             <button
               type="button"
-              className="sandbox-primary-btn"
+              className={inParallelCompare ? 'sandbox-secondary-btn' : 'sandbox-primary-btn'}
               data-testid="lab5-submit-eb01"
               onClick={() => {
-                setEventClicks((c) => c + 1)
-                microLabProgressStore.markLabCompleted('lab-05-decision-loop')
+                setEventClicks((c) => {
+                  const next = c + 1
+                  if (next >= 2) microLabProgressStore.markLabCompleted('lab-05-decision-loop')
+                  return next
+                })
               }}
             >
               提交事件 E-B01（已提交 {eventClicks} 次）
@@ -105,7 +112,7 @@ export function DecisionLoopLab() {
                 data-testid={`lab5-cascade-depth-${depth}`}
                 onClick={() => {
                   setCascadeDepth(depth)
-                  microLabProgressStore.markLabCompleted('lab-05-decision-loop')
+                  if (depth > 3) microLabProgressStore.markLabCompleted('lab-05-decision-loop')
                 }}
               >
                 级联 {depth} 层
@@ -140,10 +147,7 @@ export function DecisionLoopLab() {
                 type="button"
                 className={`pb-chip-btn${writebackMode === mode ? ' is-active' : ''}`}
                 data-testid={`lab5-writeback-${mode}`}
-                onClick={() => {
-                  setWritebackMode(mode)
-                  microLabProgressStore.markLabCompleted('lab-05-decision-loop')
-                }}
+                onClick={() => setWritebackMode(mode)}
               >
                 {WRITEBACK_METRICS[mode].label}
               </button>
@@ -168,6 +172,15 @@ export function DecisionLoopLab() {
             {wb.tip} 本软件 05–06 刻意保持隔离沙盘推演，不直接向外部生产 ERP/CRM 执行无审计回写。
           </p>
         </article>
+      </div>
+
+      <div
+        className="lab-engine-boundary-banner"
+        data-testid="lab-engine-boundary-banner"
+        role="note"
+      >
+        <strong>引擎边界声明：</strong>
+        {OWL_LAB_ENGINE_BOUNDARY}
       </div>
     </section>
   )

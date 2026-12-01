@@ -104,7 +104,7 @@ export function LiveTripleMiniGraph({
       ) : (
         <svg
           className="foundation-graph-svg"
-          viewBox="0 0 600 390"
+          viewBox="0 -34 600 436"
           role="img"
           aria-label="实时三元组知识图谱"
         >
