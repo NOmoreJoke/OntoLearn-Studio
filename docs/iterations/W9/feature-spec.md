@@ -32,7 +32,7 @@ apps/desktop/src/renderer/src/
 │   ├── PrdConceptClinic.tsx                             # [W9-2] 扩展至 3 诊室（事件实体化 / TBox-ABox 混杂 / RDF vs LPG）
 │   ├── LiveTripleMiniGraph.tsx                          # [W9-2] 支持 owl:sameAs 桥梁边与红框逻辑冲突高亮
 │   └── labs/                                            # [W9-2 新增] 全流程概念微实验室
-│       ├── owl-characteristics-spec.ts                  # OWL 7 大属性特征 + 4 核心公理（含公式/用例/反直觉坑）
+│       ├── owl-characteristics-spec.ts                  # 10 项微实验（OWL 7 大属性特征 + 3 组共 4 项核心公理对照，含公式/用例/反直觉坑）
 │       ├── micro-lab-engine.ts                          # 纯函数确定性微推演与冲突检测器（不触碰生产引擎）
 │       ├── OwlSemanticsLab.tsx                          # 13B POE 互动实验室：OWL 7 特征 & 4 公理
 │       ├── OwaShaclDriftLab.tsx                         # 13C Lab 4：OWA vs SHACL + TBox/ABox + Schema 漂移
@@ -125,7 +125,7 @@ export interface CrossParadigmMapping {
   2. **诊室 2（TBox/ABox 混杂，紫皮书 8.4.2）**：诊断“把 `黑金会员 subClassOf 注册会员` 与 `王敏 orderedBy SO-101` 混成同级普通关系”的后果；
   3. **诊室 3（RDF 事件实体 vs LPG 边属性，紫皮书 4.2）**：对比为什么 RDF 必须建订单事件实体，而 Neo4j LPG 可以直接在 `[:INVESTS_IN {shareRatio: 0.51}]` 边上挂属性。
 
-### `Lab 3`：OWL 7 大语义特征 + 核心公理互动台（对应 `13B`，重点）
+### `Lab 3`：10 项微实验（OWL 7 大语义特征 + 3 组核心公理对照互动台，对应 `13B`，重点）
 
 `micro-lab-engine.ts` 对每项特征执行纯前端确定性图推演（POE：先预测 → 拨动开关 → 看图谱虚线/`sameAs`/红框冲突 + 读反直觉坑）：
 
