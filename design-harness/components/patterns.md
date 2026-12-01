@@ -23,6 +23,11 @@ chips:
    - **单一主动作原则**：任何弹出抽屉内的操作不得抢夺中间编辑区主按钮的视觉权重。
 4. **零代码双视图渐进揭露（`ZeroCodeProgressiveDisclosure`）**：
    - 在 `01 本体构建` 顶部提供 `[零代码业务视图 (推荐) | 标准 RDF/IRI 视图]` 分段切换：零代码视图隐藏裸 `<urn:...>`、技术术语与裸 `JSON.stringify` `<pre>`，以紧凑前缀胶囊、下拉造句器与 `ReadableBusinessDiff` 三列对比表作为默认呈现；同时保留一键切回标准 RDF/IRI 视图与折叠展开底层原文的双通道，不得以伪造/丢失底层三元组为代价换取可读性。
+5. **四阶段学习主干与单轨筛选（`FourStageLearningBackbone`）**：
+   - 学习门户（`learning`）按 `① 建立坐标 Map → ② 概念微实验室 Lab → ③ 真实引擎实操 Studio → ④ 架构选型 Architect` 组织；案例切换严格遵循单轨渲染（选定赛道后主行动按钮与阶段引导随当前赛道同步），同时兼容保留既有 `data-testid="learning-path-task"`（9 个）与 `learning-start-example` 回归契约。
+   - 在 `01–08` 真实工作台顶部展示可折叠的 `TaskPrimerCard`（1 分钟先导卡 + 离线自评）与 `StageQuadrantPill`（四象坐标胶囊），不再把关键概念阅读藏匿于 320px 窄栏折叠区；右侧 `AI 助手` Tab 顶部展示 `Agent Harness` 四层透明护栏条。
+6. **全流程概念微实验室与诚实边界（`InteractiveConceptMicroLab`）**：
+   - `00 概念与语义实验室` 内所有专业名词微实验统一采用 **POE 三段式交互（预测 Predict → 拨动开关观察 Observe → 实证解释 Explain）** 与实时图谱反馈，且必须显式附带**引擎边界声明条**，清楚区分“教学微推演（含 OWL 7 特征 / LPG 遍历 / Writeback 断路器 / Agent Harness）”与“本机 `01–04` 生产引擎边界（RDFS + 一阶段规则 + pySHACL）”，严禁误导用户以为生产引擎已开放 OWL DL/RL 推理或外部系统写回。
 
 ## Why it holds
 
