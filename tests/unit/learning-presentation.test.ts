@@ -202,8 +202,8 @@ describe('learning UI trusted projections', () => {
     expect(projectionRecord(projected, context)?.maxHintLevel).toBe(4)
   })
 
-  it('ships the offline-course-2 content with five mounted readings', () => {
-    expect(offlineCourse.version).toBe('offline-course-2')
+  it('ships the offline-course-3 content with ten mounted readings', () => {
+    expect(offlineCourse.version).toBe('offline-course-3')
     expect(offlineCourse.firstTask).toBe('business-ontology')
     expect(offlineCourse.tasks).toHaveLength(9)
     const mounted = offlineCourse.tasks.flatMap((task) =>
@@ -215,10 +215,15 @@ describe('learning UI trusted projections', () => {
     )
     expect(mounted).toEqual([
       { task: 'business-ontology', id: 'business-question', optional: false },
+      { task: 'business-ontology', id: 'four-ontologies-map', optional: true },
       { task: 'mapping', id: 'mapping-diff-read', optional: false },
+      { task: 'mapping', id: 'rdf-vs-lpg-identity', optional: true },
       { task: 'query', id: 'query-scope-read', optional: false },
+      { task: 'quality', id: 'owa-cwa-and-tbox-abox', optional: false },
       { task: 'behavior', id: 'behavior-conflict-read', optional: false },
+      { task: 'behavior', id: 'palantir-action-boundary', optional: true },
       { task: 'scenario', id: 'scenario-read', optional: true },
+      { task: 'report', id: 'agent-harness-governance', optional: true },
     ])
     const ids = mounted.map((item) => item.id)
     expect(new Set(ids).size).toBe(ids.length)
@@ -243,8 +248,8 @@ describe('learning UI trusted projections', () => {
     expect(business.commonErrors.join('\n')).toContain('把具体人员建成类')
   })
 
-  it('keeps the glossary at glossary-2 with boundary and alias on every entry', () => {
-    expect(offlineGlossary).toHaveLength(27)
+  it('keeps the glossary at glossary-3 with boundary and alias on every entry', () => {
+    expect(offlineGlossary).toHaveLength(39)
     for (const entry of offlineGlossary) {
       expect(entry.boundary.trim().length).toBeGreaterThan(0)
       expect(entry.aliases.length).toBeGreaterThan(0)

@@ -193,7 +193,7 @@ function WorkspaceSession({
             />
             {termMatches.length > 0 && (
               <ul className="learning-term-matches" aria-label="术语匹配结果">
-                {termMatches.slice(0, 6).map(({ entry }) => (
+                {termMatches.map(({ entry }) => (
                   <li key={entry.term}>
                     <button
                       type="button"
@@ -236,6 +236,21 @@ function WorkspaceSession({
                 <b>别名</b>
                 {glossary.aliases.join('、')}
               </p>
+            )}
+            {glossary.crossParadigm && (
+              <div className="learning-boundary">
+                <b>四社区对照</b>
+                <ul>
+                  {glossary.crossParadigm.semantic && (
+                    <li>语义本体：{glossary.crossParadigm.semantic}</li>
+                  )}
+                  {glossary.crossParadigm.kg && <li>图谱 LPG：{glossary.crossParadigm.kg}</li>}
+                  {glossary.crossParadigm.palantir && (
+                    <li>Palantir：{glossary.crossParadigm.palantir}</li>
+                  )}
+                  {glossary.crossParadigm.agent && <li>Agent：{glossary.crossParadigm.agent}</li>}
+                </ul>
+              </div>
             )}
             <details>
               <summary>查看技术定义</summary>

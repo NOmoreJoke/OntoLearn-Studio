@@ -315,7 +315,17 @@ def read_projection(store, project, service):
             "businessQuestion": service.course["businessQuestion"],
             "firstTask": service.course["firstTask"],
         },
-        "glossary": deepcopy(service.glossary["entries"]),
+        "glossary": [
+            {
+                "term": entry["term"],
+                "aliases": list(entry["aliases"]),
+                "plain": entry["plain"],
+                "example": entry["example"],
+                "technical": entry["technical"],
+                "boundary": entry["boundary"],
+            }
+            for entry in service.glossary["entries"]
+        ],
     }
 
 

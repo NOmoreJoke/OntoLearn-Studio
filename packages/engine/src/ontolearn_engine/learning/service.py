@@ -13,8 +13,8 @@ from .baselines import file_digest, read_json, verify
 
 ASSISTANCE = ("independent", "partial-hints", "full-demonstration", "agent-full-assistance")
 
-COURSE_VERSION = "offline-course-2"
-GLOSSARY_VERSION = "glossary-2"
+COURSE_VERSION = "offline-course-3"
+GLOSSARY_VERSION = "glossary-3"
 CHECKS_VERSION = "learning-checks-2"
 
 ONTOLOGY_MODEL_CHECK = "ontology-model"

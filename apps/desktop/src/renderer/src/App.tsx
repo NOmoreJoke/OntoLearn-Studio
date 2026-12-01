@@ -48,8 +48,18 @@ import {
 } from './learning/learning-controller'
 import { scrollToProjectCheckpoints } from './learning/MentorPanel'
 import { pickLatestDomainSnapshotId } from './learning/domain-snapshot'
-import { offlineCourse, offlineGlossary } from './learning/content'
+import { offlineCourse } from './learning/content'
 import { DualTrackRoadmapHeader, type LearningTrackId } from './learning/DualTrackRoadmapHeader'
+import { StageQuadrantPill } from './learning/StageQuadrantPill'
+import { TaskPrimerCard } from './learning/TaskPrimerCard'
+import { CrossParadigmGlossary } from './learning/purple-book/CrossParadigmGlossary'
+import { FourQuadrantsOverview } from './learning/purple-book/FourQuadrantsOverview'
+import { QuadrantSelectorWizard } from './learning/purple-book/QuadrantSelectorWizard'
+import {
+  CONCEPT_LABS,
+  type ConceptLabId,
+  type LearningPortalStage,
+} from './learning/purple-book/four-quadrants'
 import type { FoundationMicroStepId } from './learning/scenarios/retail-membership-orders'
 import { FoundationSandboxPage } from './foundation/FoundationSandboxPage'
 import type { SandboxTriple } from './foundation/foundation-types'
@@ -155,8 +165,9 @@ export function App() {
   const [checkpointsDrawerOpen, setCheckpointsDrawerOpen] = useState(false)
   const [jobsDrawerOpen, setJobsDrawerOpen] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const [portalTerm, setPortalTerm] = useState('本体')
+  const [learningPortalStage, setLearningPortalStage] = useState<LearningPortalStage>('map')
   const [learningTrack, setLearningTrack] = useState<LearningTrackId>('retail')
+  const [activeConceptLab, setActiveConceptLab] = useState<ConceptLabId>('lab-02-triples-clinic')
   const [activeFoundationStep, setActiveFoundationStep] = useState<FoundationMicroStepId>('step-01')
   const [foundationDraftTriples, setFoundationDraftTriples] = useState<readonly SandboxTriple[]>([])
   const hasAutoEnteredWorkspace = useRef(false)
@@ -1532,8 +1543,6 @@ export function App() {
       task.transfer &&
       learningTasks?.find((item) => item.taskId === task.id)?.independentTransferSuccess,
   ).length
-  const selectedPortalGlossary =
-    offlineGlossary.find((entry) => entry.term === portalTerm) ?? offlineGlossary[0]!
   const workspaceControlsDisabled =
     projectControlsBusy || Boolean(connection) || workspaceFrozen || managementBlocked
 
@@ -1867,7 +1876,7 @@ export function App() {
               <div className="learning-center-header">
                 <h2 id="learning-center-title">六个模块，一条学习路径</h2>
                 <span className="learning-center-badge">
-                  离线课程 · 无需模型 API · 实操检查为准
+                  离线课程 · 无需模型 API · 四阶段主干（Map → Lab → Studio → Architect）
                 </span>
               </div>
               <p className="learning-center-meta">
@@ -1879,14 +1888,39 @@ export function App() {
                   : ` · 课程 ${offlineCourse.version}`}
               </p>
               <div className="learning-center-actions">
-                <button
-                  type="button"
-                  data-testid="learning-start-example"
-                  disabled={learningDisabled || hasCreateIntent}
-                  onClick={startLearningExample}
-                >
-                  从设备运维案例开始
-                </button>
+                {learningTrack === 'retail' ? (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="learning-start-retail"
+                      onClick={() => {
+                        setActiveConceptLab('lab-02-triples-clinic')
+                        setActiveFoundationStep('step-01')
+                        setPrimaryView('foundation')
+                      }}
+                    >
+                      从知味茶饮 Lv.1 开始
+                    </button>
+                    <button
+                      type="button"
+                      className="topbar-chip-btn"
+                      data-testid="learning-start-example"
+                      disabled={learningDisabled || hasCreateIntent}
+                      onClick={startLearningExample}
+                    >
+                      从设备运维案例开始
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="learning-start-example"
+                    disabled={learningDisabled || hasCreateIntent}
+                    onClick={startLearningExample}
+                  >
+                    从设备运维案例开始
+                  </button>
+                )}
                 <button
                   type="button"
                   className="topbar-chip-btn"
@@ -1896,88 +1930,122 @@ export function App() {
                 >
                   继续当前任务
                 </button>
+                <button
+                  type="button"
+                  className="topbar-chip-btn"
+                  data-testid="learning-jump-architect"
+                  onClick={() => setLearningPortalStage('architect')}
+                >
+                  39 词完整术语库 & 选型器 →
+                </button>
               </div>
               <DualTrackRoadmapHeader
+                selectedStage={learningPortalStage}
+                onSelectStage={setLearningPortalStage}
                 selectedTrack={learningTrack}
                 onSelectTrack={setLearningTrack}
                 onOpenFoundationStep={(stepId) => {
+                  setActiveConceptLab('lab-02-triples-clinic')
                   setActiveFoundationStep(stepId)
                   setPrimaryView('foundation')
                 }}
+                onOpenConceptLab={(labId) => {
+                  setActiveConceptLab(labId)
+                  setPrimaryView('foundation')
+                }}
               />
-              <ol
-                className="learning-roadmap-grid"
-                data-active-foundation-step={activeFoundationStep}
-                aria-label="学习路径概览"
-              >
-                {offlineCourse.tasks.map((task, ordinal) => {
-                  const state = learningTasks?.find((item) => item.taskId === task.id)
-                  const statusText = displayedCheckStatus(
-                    state,
-                    currentDomainSnapshotId,
-                    learningState?.learning?.domainSnapshotRef,
-                  )
-                  return (
-                    <li key={task.id}>
-                      <button
-                        type="button"
-                        data-testid="learning-path-task"
-                        data-task-id={task.id}
-                        onClick={() => openMentorForTask(task.id)}
-                      >
-                        <div className="learning-roadmap-top">
-                          <span className="learning-step-number">
-                            STAGE {String(ordinal + 1).padStart(2, '0')}
-                          </span>
-                          <span
-                            className="learning-step-status-pill"
-                            data-testid="learning-path-status"
-                            data-status={statusText}
-                          >
-                            {statusText}
-                          </span>
-                        </div>
-                        <b>{task.module}</b>
-                        <small className="learning-step-goal">{task.goal}</small>
-                        <span className="learning-step-assist">
-                          {state?.operationComplete
-                            ? (mentorAssistanceText(state) ?? '')
-                            : tasks?.project
-                              ? '点击进入对应工作台并打开导师 →'
-                              : '新建或打开案例后可联动实操'}
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ol>
-              <aside className="learning-portal-glossary" aria-label="随用随查术语速览">
-                <h3>随用随查 · 核心术语边界</h3>
-                <div className="learning-portal-glossary-chips">
-                  {offlineGlossary.slice(0, 8).map((entry) => (
+              {learningPortalStage === 'map' && (
+                <FourQuadrantsOverview
+                  compact
+                  onOpenLab={(labId) => {
+                    setActiveConceptLab(labId)
+                    setPrimaryView('foundation')
+                  }}
+                />
+              )}
+              {learningPortalStage === 'lab' && (
+                <section
+                  className="w9-portal-lab-cards"
+                  data-testid="w9-portal-lab-grid"
+                  aria-label="全流程 6 大概念微实验室矩阵"
+                >
+                  {CONCEPT_LABS.map((lab) => (
                     <button
-                      key={entry.term}
+                      key={lab.id}
                       type="button"
-                      aria-pressed={selectedPortalGlossary.term === entry.term}
-                      onClick={() => setPortalTerm(entry.term)}
+                      className="w9-portal-lab-card"
+                      data-testid={`stage2-open-${lab.id}`}
+                      onClick={() => {
+                        setActiveConceptLab(lab.id)
+                        setPrimaryView('foundation')
+                      }}
                     >
-                      {entry.term}
+                      <span className="pb-axis-pill">
+                        {lab.code} · {lab.badge}
+                      </span>
+                      <strong>{lab.title}</strong>
+                      <span className="pb-muted">{lab.subtitle}</span>
                     </button>
                   ))}
-                </div>
-                <div className="learning-portal-glossary-card">
-                  <strong>{selectedPortalGlossary.term}</strong>
-                  <p>{selectedPortalGlossary.plain}</p>
-                  <p>
-                    <b>本例：</b>
-                    {selectedPortalGlossary.example}
-                  </p>
-                  <p>
-                    <b>边界：</b>
-                    {selectedPortalGlossary.boundary}
-                  </p>
-                </div>
-              </aside>
+                </section>
+              )}
+              {(learningPortalStage === 'map' || learningPortalStage === 'studio') && (
+                <ol
+                  className="learning-roadmap-grid"
+                  data-active-foundation-step={activeFoundationStep}
+                  aria-label="01–08 工作台（9 项检查）· 先导卡学习路径概览"
+                >
+                  {offlineCourse.tasks.map((task, ordinal) => {
+                    const state = learningTasks?.find((item) => item.taskId === task.id)
+                    const statusText = displayedCheckStatus(
+                      state,
+                      currentDomainSnapshotId,
+                      learningState?.learning?.domainSnapshotRef,
+                    )
+                    return (
+                      <li key={task.id}>
+                        <button
+                          type="button"
+                          data-testid="learning-path-task"
+                          data-task-id={task.id}
+                          onClick={() => openMentorForTask(task.id)}
+                        >
+                          <div className="learning-roadmap-top">
+                            <span className="learning-step-number">
+                              STAGE {String(ordinal + 1).padStart(2, '0')}
+                            </span>
+                            <span
+                              className="learning-step-status-pill"
+                              data-testid="learning-path-status"
+                              data-status={statusText}
+                            >
+                              {statusText}
+                            </span>
+                          </div>
+                          <b>{task.module}</b>
+                          <small className="learning-step-goal">{task.goal}</small>
+                          <span className="learning-step-assist">
+                            {state?.operationComplete
+                              ? (mentorAssistanceText(state) ?? '')
+                              : tasks?.project
+                                ? '点击进入对应工作台并打开导师 →'
+                                : '新建或打开案例后可联动实操'}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ol>
+              )}
+              {learningPortalStage === 'architect' && (
+                <QuadrantSelectorWizard
+                  onOpenLab={(labId) => {
+                    setActiveConceptLab(labId)
+                    setPrimaryView('foundation')
+                  }}
+                />
+              )}
+              <CrossParadigmGlossary />
             </section>
           </div>
         )}
@@ -1995,7 +2063,7 @@ export function App() {
                 >
                   ☰
                 </button>
-                <span>工作台 / 00 三元组与概念沙盒</span>
+                <span>工作台 / 00 概念与语义实验室</span>
               </div>
               <div className="portal-topbar-actions">
                 <button
@@ -2017,6 +2085,8 @@ export function App() {
               </div>
             </header>
             <FoundationSandboxPage
+              activeLab={activeConceptLab}
+              onSelectLab={setActiveConceptLab}
               activeStep={activeFoundationStep}
               hasProject={Boolean(tasks?.project)}
               onSelectStep={setActiveFoundationStep}
@@ -2150,166 +2220,185 @@ export function App() {
               data-mentor-open={railOpen && !!tasks?.project ? 'true' : 'false'}
             >
               <div className="workspace-split-columns">
-                <fieldset
-                  className="workspace-freeze"
-                  disabled={workspaceFrozen || managementBlocked}
-                >
-                  {workspaceModule === 'query' &&
-                    queryController &&
-                    tasks?.project?.projectId === queryController.projectId &&
-                    !connection && (
-                      <section id="query-workspace" aria-label="当前项目查询">
-                        <QueryWorkspacePage
-                          controller={queryController}
-                          modelDraft={agentQueryDraft}
-                        />
-                      </section>
-                    )}
-                  {workspaceModule === 'ontology' &&
-                    ontologyContext &&
-                    tasks?.project?.projectId === ontologyContext.projectId &&
-                    tasks.generation === ontologyContext.generation &&
-                    !connection && (
-                      <section
-                        id="ontology-workspace"
-                        aria-label="当前项目本体"
-                        data-foundation-draft-count={foundationDraftTriples.length}
-                      >
-                        {locationBanner('ontology')}
-                        <OntologyMainlinePage
-                          session={ontologyContext.session}
-                          contextKey={ontologyContext.contextKey}
-                          foundationDraftTriples={foundationDraftTriples}
-                          onConsumeFoundationDraft={() => setFoundationDraftTriples([])}
-                          onDirtyChange={onOntologyDirty}
-                          onSelectedObjectChange={(ids) =>
-                            agentContextStore.setSelectedObjectIds(ids)
-                          }
-                          extras={
-                            <>
-                              <ImportExportPanel
-                                key={`${tasks.project?.projectId ?? ''}:${tasks.project?.projectRevision ?? ''}`}
-                                projectId={tasks.project?.projectId ?? null}
-                                projectRevision={tasks.project?.projectRevision ?? null}
-                                onImported={() => void refreshAfterAgentCommit()}
-                                onError={(message) => setProjectNotice(message)}
-                              />
-                              <DraftDiffPreview
-                                key={`${tasks.project?.projectId ?? ''}:${tasks.generation}:${agentDraftPlan?.operationId ?? ''}`}
-                                plan={agentDraftPlan}
-                                projectId={tasks.project?.projectId ?? null}
-                                label="Agent 本体草稿"
-                                onCommitted={() => void refreshAfterAgentCommit()}
-                                onError={(message) => setProjectNotice(message)}
-                              />
-                            </>
-                          }
-                        />
-                      </section>
-                    )}
-                  {workspaceModule === 'quality' &&
-                    tasks?.project &&
-                    window.ontolearn?.getProjectQualityState &&
-                    !connection &&
-                    !projectBusy && (
-                      <section id="quality-workspace" aria-label="当前项目质量与推导">
-                        {locationBanner('quality')}
-                        <QualityWorkspace
+                <div className="workspace-main-column">
+                  <StageQuadrantPill
+                    workspaceModule={workspaceModule}
+                    focusedTaskId={learningState?.focusedTaskId}
+                    onOpenLab={(labId) => {
+                      setActiveConceptLab(labId)
+                      setPrimaryView('foundation')
+                    }}
+                  />
+                  <TaskPrimerCard
+                    workspaceModule={workspaceModule}
+                    controller={learningCtl}
+                    disabled={learningDisabled || Boolean(activeFixture)}
+                  />
+                  <fieldset
+                    className="workspace-freeze"
+                    disabled={workspaceFrozen || managementBlocked}
+                  >
+                    {workspaceModule === 'query' &&
+                      queryController &&
+                      tasks?.project?.projectId === queryController.projectId &&
+                      !connection && (
+                        <section id="query-workspace" aria-label="当前项目查询">
+                          <QueryWorkspacePage
+                            controller={queryController}
+                            modelDraft={agentQueryDraft}
+                          />
+                        </section>
+                      )}
+                    {workspaceModule === 'ontology' &&
+                      ontologyContext &&
+                      tasks?.project?.projectId === ontologyContext.projectId &&
+                      tasks.generation === ontologyContext.generation &&
+                      !connection && (
+                        <section
+                          id="ontology-workspace"
+                          aria-label="当前项目本体"
+                          data-foundation-draft-count={foundationDraftTriples.length}
+                        >
+                          {locationBanner('ontology')}
+                          <OntologyMainlinePage
+                            session={ontologyContext.session}
+                            contextKey={ontologyContext.contextKey}
+                            foundationDraftTriples={foundationDraftTriples}
+                            onConsumeFoundationDraft={() => setFoundationDraftTriples([])}
+                            onDirtyChange={onOntologyDirty}
+                            onSelectedObjectChange={(ids) =>
+                              agentContextStore.setSelectedObjectIds(ids)
+                            }
+                            extras={
+                              <>
+                                <ImportExportPanel
+                                  key={`${tasks.project?.projectId ?? ''}:${tasks.project?.projectRevision ?? ''}`}
+                                  projectId={tasks.project?.projectId ?? null}
+                                  projectRevision={tasks.project?.projectRevision ?? null}
+                                  onImported={() => void refreshAfterAgentCommit()}
+                                  onError={(message) => setProjectNotice(message)}
+                                />
+                                <DraftDiffPreview
+                                  key={`${tasks.project?.projectId ?? ''}:${tasks.generation}:${agentDraftPlan?.operationId ?? ''}`}
+                                  plan={agentDraftPlan}
+                                  projectId={tasks.project?.projectId ?? null}
+                                  label="Agent 本体草稿"
+                                  onCommitted={() => void refreshAfterAgentCommit()}
+                                  onError={(message) => setProjectNotice(message)}
+                                />
+                              </>
+                            }
+                          />
+                        </section>
+                      )}
+                    {workspaceModule === 'quality' &&
+                      tasks?.project &&
+                      window.ontolearn?.getProjectQualityState &&
+                      !connection &&
+                      !projectBusy && (
+                        <section id="quality-workspace" aria-label="当前项目质量与推导">
+                          {locationBanner('quality')}
+                          <QualityWorkspace
+                            key={JSON.stringify([
+                              tasks.project.projectId,
+                              tasks.generation,
+                              tasks.project.projectRevision,
+                            ])}
+                            projectId={tasks.project.projectId}
+                            bridge={window.ontolearn}
+                            validationScope={
+                              qualityScopes[tasks.project.projectId] ?? 'asserted+derived'
+                            }
+                            onValidationScopeChange={(next) => {
+                              const projectId = tasks.project?.projectId
+                              if (!projectId) return
+                              setQualityScopes((prev) =>
+                                prev[projectId] === next ? prev : { ...prev, [projectId]: next },
+                              )
+                            }}
+                            disabled={
+                              workspaceFrozen ||
+                              managementBlocked ||
+                              checkpointBlocked ||
+                              fixtureBusy ||
+                              Boolean(activeFixture)
+                            }
+                            onDomainSnapshotUpdated={setQualityDomainSnapshot}
+                            onLocateTarget={locateQualityFinding}
+                            onPendingChange={onQualityPending}
+                          />
+                        </section>
+                      )}
+                    {isConnectedModule(workspaceModule) &&
+                      connectedContext &&
+                      connectedBridge &&
+                      !connection &&
+                      !projectBusy && (
+                        <section
                           key={JSON.stringify([
-                            tasks.project.projectId,
-                            tasks.generation,
-                            tasks.project.projectRevision,
+                            workspaceModule,
+                            connectedContext.projectId,
+                            tasks?.generation,
+                            connectedContext.revision,
+                            connectedContext.inputSnapshotId,
                           ])}
-                          projectId={tasks.project.projectId}
-                          bridge={window.ontolearn}
-                          validationScope={
-                            qualityScopes[tasks.project.projectId] ?? 'asserted+derived'
-                          }
-                          onValidationScopeChange={(next) => {
-                            const projectId = tasks.project?.projectId
-                            if (!projectId) return
-                            setQualityScopes((prev) =>
-                              prev[projectId] === next ? prev : { ...prev, [projectId]: next },
-                            )
-                          }}
-                          disabled={
-                            workspaceFrozen ||
-                            managementBlocked ||
-                            checkpointBlocked ||
-                            fixtureBusy ||
-                            Boolean(activeFixture)
-                          }
-                          onDomainSnapshotUpdated={setQualityDomainSnapshot}
-                          onLocateTarget={locateQualityFinding}
-                          onPendingChange={onQualityPending}
-                        />
-                      </section>
-                    )}
-                  {isConnectedModule(workspaceModule) &&
-                    connectedContext &&
-                    connectedBridge &&
-                    !connection &&
-                    !projectBusy && (
-                      <section
-                        key={JSON.stringify([
-                          workspaceModule,
-                          connectedContext.projectId,
-                          tasks?.generation,
-                          connectedContext.revision,
-                          connectedContext.inputSnapshotId,
-                        ])}
-                        id={`${workspaceModule}-workspace`}
-                        aria-label={connectedModules[workspaceModule].title}
-                      >
-                        {workspaceModule === 'mapping' && (
-                          <fieldset disabled={connectedContext.disabled}>
-                            <MappingWorkspace
+                          id={`${workspaceModule}-workspace`}
+                          aria-label={connectedModules[workspaceModule].title}
+                        >
+                          {workspaceModule === 'mapping' && (
+                            <fieldset disabled={connectedContext.disabled}>
+                              <MappingWorkspace
+                                onStatus={onConnectedStatus}
+                                {...connectedContext}
+                                bridge={connectedBridge}
+                                onCommitted={refreshAfterAgentCommit}
+                              />
+                            </fieldset>
+                          )}
+                          {workspaceModule === 'behavior' && (
+                            <ConnectedBehaviorWorkspace
                               onStatus={onConnectedStatus}
                               {...connectedContext}
                               bridge={connectedBridge}
-                              onCommitted={refreshAfterAgentCommit}
                             />
-                          </fieldset>
-                        )}
-                        {workspaceModule === 'behavior' && (
-                          <ConnectedBehaviorWorkspace
-                            onStatus={onConnectedStatus}
-                            {...connectedContext}
-                            bridge={connectedBridge}
-                          />
-                        )}
-                        {workspaceModule === 'scenario' && (
-                          <ConnectedScenarioWorkspace
-                            onStatus={onConnectedStatus}
-                            {...connectedContext}
-                            bridge={connectedBridge}
-                          />
-                        )}
-                        {workspaceModule === 'transfer' && (
-                          <TransferWorkspace
-                            onStatus={onConnectedStatus}
-                            {...connectedContext}
-                            bridge={connectedBridge}
-                            onImported={async () => {
-                              if (management) await management.refresh()
-                              else {
-                                const reply = await connectedBridge.getProjectCatalog({
-                                  pageSize: 64,
-                                  cursor: null,
-                                })
-                                if (reply.ok) setCatalog(reply.data)
-                              }
-                            }}
-                          />
-                        )}
-                      </section>
-                    )}
-                </fieldset>
+                          )}
+                          {workspaceModule === 'scenario' && (
+                            <ConnectedScenarioWorkspace
+                              onStatus={onConnectedStatus}
+                              {...connectedContext}
+                              bridge={connectedBridge}
+                            />
+                          )}
+                          {workspaceModule === 'transfer' && (
+                            <TransferWorkspace
+                              onStatus={onConnectedStatus}
+                              {...connectedContext}
+                              bridge={connectedBridge}
+                              onImported={async () => {
+                                if (management) await management.refresh()
+                                else {
+                                  const reply = await connectedBridge.getProjectCatalog({
+                                    pageSize: 64,
+                                    cursor: null,
+                                  })
+                                  if (reply.ok) setCatalog(reply.data)
+                                }
+                              }}
+                            />
+                          )}
+                        </section>
+                      )}
+                  </fieldset>
+                </div>
                 <UnifiedAssistantRail
                   open={railOpen}
                   activeTab={activeRailTab}
                   onSelectTab={(tab) => setActiveRailTab(tab)}
                   onClose={() => setRailOpen(false)}
+                  onOpenConceptLab={(labId) => {
+                    setActiveConceptLab(labId)
+                    setPrimaryView('foundation')
+                  }}
                   projectId={tasks.project.projectId}
                   generation={tasks.generation}
                   projectRevision={tasks.project.projectRevision}
