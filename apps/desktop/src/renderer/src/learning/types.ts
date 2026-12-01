@@ -118,6 +118,15 @@ export interface Course {
   tasks: readonly CourseTask[]
 }
 
+export interface CrossParadigmMapping {
+  semantic?: string
+  kg?: string
+  palantir?: string
+  agent?: string
+}
+
+export type GlossaryCategory = 'foundation' | 'owl-semantics' | 'engineering' | 'architecture'
+
 export interface GlossaryEntry {
   term: string
   plain: string
@@ -125,6 +134,8 @@ export interface GlossaryEntry {
   technical: string
   boundary: string
   aliases: readonly string[]
+  category?: string
+  crossParadigm?: CrossParadigmMapping
 }
 
 export interface LearningWorkspaceProps {

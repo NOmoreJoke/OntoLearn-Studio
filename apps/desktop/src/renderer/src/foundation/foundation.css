@@ -511,6 +511,11 @@
   border-color: var(--signal-danger);
 }
 
+.clinic-card.is-compare {
+  background: var(--signal-info-bg);
+  border-color: var(--signal-info);
+}
+
 .clinic-card.is-good {
   background: var(--paper-card);
   border-color: var(--accent-primary);
@@ -527,6 +532,10 @@
 
 .clinic-card-badge.is-bad {
   color: var(--signal-danger);
+}
+
+.clinic-card-badge.is-compare {
+  color: var(--signal-info);
 }
 
 .clinic-card-badge.is-good {
@@ -633,7 +642,7 @@
 
 .foundation-graph-svg .graph-edge-label {
   fill: var(--ink-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-family: var(--font-ui);
 }
 
@@ -697,10 +706,413 @@
   margin-left: 6px;
   padding: 1px 6px;
   border-radius: var(--radius-pill);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   background: var(--paper-surface);
   color: var(--signal-warning);
+}
+
+/* W9: 6-Lab Matrix, OWL Semantics Lab, 3-Room Clinic & Parallel Labs */
+.concept-lab-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.concept-lab-tab {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-border);
+  background: var(--paper-surface);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.concept-lab-tab:hover {
+  background: var(--paper-subtle);
+}
+
+.concept-lab-tab.is-active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--ink-inverse);
+}
+
+.concept-lab-tab.is-active .concept-lab-badge {
+  background: var(--accent-deep);
+  color: var(--ink-inverse);
+}
+
+.concept-lab-tab.is-side-active {
+  border: 2px solid var(--accent-primary);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.concept-lab-tab-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.concept-lab-badge {
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--paper-subtle);
+  color: var(--ink-secondary);
+  font-size: 11px;
+}
+
+.concept-lab-tab strong {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.clinic-wrapper {
+  display: grid;
+  gap: 12px;
+}
+
+.clinic-room-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.foundation-step-verdict {
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.foundation-step-verdict.is-ok {
+  background: var(--signal-success-bg);
+  color: var(--signal-success);
+  border: 1px solid var(--hair-border);
+}
+
+.foundation-step-verdict.is-warn {
+  background: var(--signal-warning-bg);
+  color: var(--signal-warning);
+  border: 1px solid var(--hair-border);
+}
+
+.lab-container {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.lab-header-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--hair-border);
+  background: var(--paper-surface);
+}
+
+.lab-header-card h2 {
+  margin: 4px 0 0;
+  font-size: 16px;
+}
+
+.lab-pill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+
+.lab-item-pill {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-border);
+  background: var(--paper-surface);
+  color: var(--ink-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lab-item-pill.is-current {
+  border: 2px solid var(--accent-primary);
+  background: var(--accent-soft);
+}
+
+.lab-item-pill.is-done span {
+  color: var(--signal-success);
+  font-weight: 700;
+}
+
+.lab-poe-column {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lab-spec-card,
+.lab-poe-step {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-border);
+  background: var(--paper-surface);
+  font-size: 13px;
+}
+
+.lab-poe-step.is-explain {
+  border-left: 3px solid var(--signal-warning);
+  background: var(--signal-warning-bg);
+}
+
+.lab-spec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lab-code-badge,
+.lab-step-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.lab-formula {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.lab-usecase-list,
+.lab-trace-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.lab-prompt {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.lab-option-list,
+.lab-toggle-group,
+.lab-subtab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lab-option-btn {
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-strong);
+  background: var(--paper-card);
+  color: var(--ink-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lab-option-btn.is-selected {
+  border: 2px solid var(--accent-primary);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.lab-verdict {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.lab-verdict.is-ok {
+  background: var(--signal-success-bg);
+  color: var(--signal-success);
+  border: 1px solid var(--hair-border);
+}
+
+.lab-verdict.is-warn {
+  background: var(--signal-warning-bg);
+  color: var(--signal-warning);
+  border: 1px solid var(--hair-border);
+}
+
+.lab-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.lab-engine-boundary-banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-strong);
+  border-left: 3px solid var(--signal-info);
+  background: var(--signal-info-bg);
+  color: var(--ink-primary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.lab-parallel-stack {
+  display: grid;
+  gap: 12px;
+}
+
+.lab-parallel-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-border);
+  background: var(--paper-surface);
+}
+
+.lab-parallel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.lab-payload-pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--paper-subtle);
+  border: 1px solid var(--hair-border);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-x: auto;
+}
+
+.lab6-layer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.lab6-layer-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hair-border);
+  background: var(--paper-card);
+  font-size: 12px;
+}
+
+.lab6-layer-item.is-block {
+  border-left: 3px solid var(--signal-danger);
+  background: var(--signal-danger-bg);
+}
+
+.lab6-layer-item.is-escalate {
+  border-left: 3px solid var(--signal-warning);
+  background: var(--signal-warning-bg);
+}
+
+.lab6-layer-item.is-pass {
+  border-left: 3px solid var(--signal-success);
+  background: var(--signal-success-bg);
+}
+
+.lab6-layer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.lab6-status-pill {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--paper-surface);
+}
+
+.legend-item.is-sameas {
+  color: var(--signal-purple);
+  font-weight: 600;
+}
+
+.foundation-graph-svg .graph-edge.is-sameas {
+  stroke: var(--signal-purple);
+  stroke-width: 2.2;
+}
+
+.foundation-graph-svg .graph-edge-pill.is-sameas {
+  fill: var(--signal-purple-bg);
+  stroke: var(--signal-purple);
+}
+
+.foundation-graph-svg .graph-edge-label.is-sameas {
+  fill: var(--signal-purple);
+  font-weight: 700;
+}
+
+.foundation-graph-svg .graph-edge.is-conflict,
+.foundation-graph-svg .graph-arrow.is-conflict {
+  stroke: var(--signal-danger);
+  stroke-width: 2.5;
+}
+
+.graph-conflict-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--signal-danger);
+  background: var(--signal-danger-bg);
+  color: var(--signal-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.graph-conflict-box p {
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .lab-parallel-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 1100px) {

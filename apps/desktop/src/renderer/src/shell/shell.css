@@ -49,7 +49,7 @@
   white-space: nowrap;
 }
 .nav-step-badge {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: var(--radius-pill);
@@ -306,6 +306,9 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
+}
+.workspace-main-column {
+  min-width: 0;
 }
 .workspace-split[data-mentor-open='true'] .workspace-split-columns {
   grid-template-columns: minmax(0, 1fr) 320px;

@@ -86,4 +86,30 @@ describe('W6 design harness deterministic guardrails (positive + negative --stdi
     expect(ontologyRes.stderr).toContain('ontology-readable-diff-required')
     expect(ontologyRes.stderr).toContain('ontology-no-raw-diff-pre')
   })
+
+  it('rejects raw hex, bare useEffect, timers, and @ts-ignore inside learning/purple-book/ and foundation/labs/ via --stdin', () => {
+    const pbCss = runCheck(
+      ['--stdin', 'apps/desktop/src/renderer/src/learning/purple-book/learning-architecture.css'],
+      '.bad-pill { color: #6d28d9; }\n',
+    )
+    expect(pbCss.status).toBe(1)
+    expect(pbCss.stderr).toContain('no-raw-hex-css')
+
+    const pbTsx = runCheck(
+      ['--stdin', 'apps/desktop/src/renderer/src/learning/purple-book/BadPurpleBook.tsx'],
+      '// @ts-ignore\nexport function BadPurpleBook() { useEffect(() => {}, []); setTimeout(() => {}, 10); return null }\n',
+    )
+    expect(pbTsx.status).toBe(1)
+    expect(pbTsx.stderr).toContain('purple-book-no-effect-or-timer')
+    expect(pbTsx.stderr).toContain('purple-book-no-ts-suppress')
+
+    const labTsx = runCheck(
+      ['--stdin', 'apps/desktop/src/renderer/src/foundation/labs/BadLab.tsx'],
+      '// @ts-nocheck\nexport function BadLab() { useEffect(() => {}, []); setInterval(() => {}, 10); return null }\n',
+    )
+    expect(labTsx.status).toBe(1)
+    expect(labTsx.stderr).toContain('foundation-labs-no-effect-or-timer')
+    expect(labTsx.stderr).toContain('foundation-no-timer')
+    expect(labTsx.stderr).toContain('foundation-no-ts-suppress')
+  })
 })

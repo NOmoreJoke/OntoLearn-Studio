@@ -379,8 +379,8 @@ def _refresh_digest(root, relative):
 def test_learning_content_versions_are_frozen_without_touching_appendix_g():
     result = verify(ROOT)
     assert result["version"] == "prd-v0.6-learning-1"  # Appendix G identity is unchanged.
-    assert result["courseVersion"] == "offline-course-2"
-    assert result["glossaryVersion"] == "glossary-2"
+    assert result["courseVersion"] == "offline-course-3"
+    assert result["glossaryVersion"] == "glossary-3"
     assert result["checksVersion"] == "learning-checks-2"
     assert result["courseExtensionVersion"] == "ext-1"
     assert len(result["casesPrepared"]) == 50
@@ -396,11 +396,13 @@ def test_course_readings_and_task_contract_are_verified(tmp_path):
         task["id"]: [reading["id"] for reading in task.get("readings", [])]
         for task in course["tasks"]
     }
-    assert mounted["business-ontology"] == ["business-question"]
-    assert mounted["mapping"] == ["mapping-diff-read"]
+    assert mounted["business-ontology"] == ["business-question", "four-ontologies-map"]
+    assert mounted["mapping"] == ["mapping-diff-read", "rdf-vs-lpg-identity"]
     assert mounted["query"] == ["query-scope-read"]
-    assert mounted["behavior"] == ["behavior-conflict-read"]
+    assert mounted["quality"] == ["owa-cwa-and-tbox-abox"]
+    assert mounted["behavior"] == ["behavior-conflict-read", "palantir-action-boundary"]
     assert mounted["scenario"] == ["scenario-read"]
+    assert mounted["report"] == ["agent-harness-governance"]
     for task in course["tasks"]:
         assert [hint["level"] for hint in task["hints"]] == [1, 2, 3, 4]
         assert task["checks"]
@@ -467,8 +469,8 @@ def test_glossary_boundary_alias_and_example_rules_are_enforced(tmp_path):
     _copy_tree(tmp_path)
     glossary_path = tmp_path / "content/learning/glossary.json"
     glossary = json.loads(glossary_path.read_text(encoding="utf-8"))
-    assert glossary["version"] == "glossary-2"
-    assert len(glossary["entries"]) == 27
+    assert glossary["version"] == "glossary-3"
+    assert len(glossary["entries"]) == 39
     identity = next(e for e in glossary["entries"] if e["term"] == "IRI / 稳定身份")
     assert identity["aliases"] == ["主键", "Primary Key", "PK"]
     assert "Palantir 主键 ≠ 本软件 IRI" in identity["boundary"]

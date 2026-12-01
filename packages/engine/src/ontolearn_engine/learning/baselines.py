@@ -10,18 +10,22 @@ from pathlib import Path
 VERSION = "prd-v0.6-learning-1"
 BASELINES = ("G-base", "G-map-empty", "G-behavior", "E.5")
 
-COURSE_VERSION = "offline-course-2"
-GLOSSARY_VERSION = "glossary-2"
+COURSE_VERSION = "offline-course-3"
+GLOSSARY_VERSION = "glossary-3"
 CHECKS_VERSION = "learning-checks-2"
 TASK_COUNT = 9
-# S0 §2: exactly five mounted readings; only the scenario one is optional.
+# W9-4: 10 mounted readings across 7 practical tasks (5 required, 5 optional).
 REQUIRED_READINGS = {
-    "business-ontology": ("business-question", False),
-    "mapping": ("mapping-diff-read", False),
-    "query": ("query-scope-read", False),
-    "behavior": ("behavior-conflict-read", False),
-    "scenario": ("scenario-read", True),
+    "business-ontology": (("business-question", False), ("four-ontologies-map", True)),
+    "mapping": (("mapping-diff-read", False), ("rdf-vs-lpg-identity", True)),
+    "query": (("query-scope-read", False),),
+    "quality": (("owa-cwa-and-tbox-abox", False),),
+    "behavior": (("behavior-conflict-read", False), ("palantir-action-boundary", True)),
+    "scenario": (("scenario-read", True),),
+    "report": (("agent-harness-governance", True),),
 }
+GLOSSARY_CATEGORIES = ("foundation", "owl-semantics", "engineering", "architecture")
+CROSS_PARADIGM_KEYS = ("semantic", "kg", "palantir", "agent")
 # S0 §3.2 / S0 §8: reading text must not disclose the practice answer.
 READING_FORBIDDEN_FRAGMENTS = (
     "urn:ontolearn:learning:Person",
@@ -150,21 +154,29 @@ def _verify_course(root: Path) -> dict:
                         )
     if len(set(reading_ids)) != len(reading_ids):
         raise ValueError("Duplicate reading id")
-    for task_id, (reading_id, optional) in REQUIRED_READINGS.items():
+    for task_id, expected_readings in REQUIRED_READINGS.items():
         task = next((item for item in tasks if item["id"] == task_id), None)
         if task is None:
             raise ValueError("Missing task for mounted reading: " + task_id)
         mounted = {r["id"]: r for r in task.get("readings", [])}
-        if reading_id not in mounted:
-            raise ValueError("Missing mounted reading: " + reading_id)
-        if mounted[reading_id]["optional"] is not optional:
-            raise ValueError("Mounted reading optional flag changed: " + reading_id)
+        for reading_id, optional in expected_readings:
+            if reading_id not in mounted:
+                raise ValueError("Missing mounted reading: " + reading_id)
+            if mounted[reading_id]["optional"] is not optional:
+                raise ValueError("Mounted reading optional flag changed: " + reading_id)
     for task in tasks:
         hint_texts = [h.get("text", "") for h in task.get("hints", []) if h.get("level", 0) >= 2]
         for reading in task.get("readings", []):
             content = reading.get("content", "")
+            scan_fields = [reading.get("title", ""), reading.get("summary", ""), content]
+            for item in reading.get("selfAssessment") or ():
+                scan_fields.append(item.get("question", ""))
+                scan_fields.append(item.get("explanation", ""))
+                for opt in item.get("options", ()):
+                    scan_fields.append(opt.get("text", ""))
+            combined_reading = "\n".join(scan_fields)
             for fragment in READING_FORBIDDEN_FRAGMENTS:
-                if fragment in content:
+                if fragment in combined_reading:
                     raise ValueError("Reading discloses practice steps: " + reading["id"])
             for text in hint_texts:
                 if text and text in content:
@@ -177,9 +189,10 @@ def _verify_glossary(root: Path) -> dict:
     if glossary.get("version") != GLOSSARY_VERSION:
         raise ValueError("Glossary version must be " + GLOSSARY_VERSION)
     entries = glossary.get("entries")
-    if not isinstance(entries, list) or len(entries) != 27:
-        raise ValueError("Glossary must keep 23 upgraded terms plus 4 new ones")
+    if not isinstance(entries, list) or len(entries) != 39:
+        raise ValueError("Glossary must keep 27 baseline terms plus 12 W9 terms (39 total)")
     terms = []
+    cross_paradigm_count = 0
     for entry in entries:
         term = _require_text(entry.get("term"), "glossary term")
         terms.append(term)
@@ -193,8 +206,22 @@ def _verify_glossary(root: Path) -> dict:
             or not all(isinstance(alias, str) and alias.strip() for alias in aliases)
         ):
             raise ValueError("Glossary aliases must be a non-empty string list: " + term)
+        category = entry.get("category")
+        if category not in GLOSSARY_CATEGORIES:
+            raise ValueError("Unknown or missing glossary category: " + term)
+        cross_paradigm = entry.get("crossParadigm")
+        if cross_paradigm is not None:
+            if not isinstance(cross_paradigm, dict) or not cross_paradigm:
+                raise ValueError("Glossary crossParadigm must be a non-empty object: " + term)
+            for key, value in cross_paradigm.items():
+                if key not in CROSS_PARADIGM_KEYS:
+                    raise ValueError("Unknown crossParadigm community: " + key)
+                _require_text(value, f"{term}.crossParadigm.{key}")
+            cross_paradigm_count += 1
         if "equipmentA" in json.dumps(entry, ensure_ascii=False):
             raise ValueError("Glossary example must not use equipmentA: " + term)
+    if cross_paradigm_count < 22:
+        raise ValueError("Glossary must include crossParadigm mapping on at least 22 core terms")
     if len(set(terms)) != len(terms):
         raise ValueError("Duplicate glossary term")
     identity = next((e for e in entries if e["term"] == "IRI / 稳定身份"), None)
