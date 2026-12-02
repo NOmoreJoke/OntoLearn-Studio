@@ -20,7 +20,7 @@ export const APPROVED_MODEL = {
 // version prd-v0.6-learning-1). Pinned by content hashes only - the historic git-commit
 // binding was dropped so evidence mode also verifies in .git-free archives.
 export const APPROVED_BASELINE = {
-  sha256: '0588f5804f0b13c55ccece009b444cfd3efcc572e53067703ca8d9224f4cf8ad',
+  sha256: '1ab782974c98bf7dd507dbb6abf5e1d206487318bc78b8185cb63af6fb4f7869',
   prdSha256: '7586b2c4784b8c691d510e2be16310ed551e110af6df96b7c6aeb86152f60fbb',
   version: 'prd-v0.6-learning-1',
   paths: [

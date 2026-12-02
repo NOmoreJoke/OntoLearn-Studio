@@ -7,6 +7,8 @@ const RENDERER_SRC = 'apps/desktop/src/renderer/src'
 const TOKENS_FILE = `${RENDERER_SRC}/tokens.css`
 const SHELL_PREFIX = `${RENDERER_SRC}/shell/`
 const FOUNDATION_PREFIX = `${RENDERER_SRC}/foundation/`
+const FOUNDATION_LABS_PREFIX = `${RENDERER_SRC}/foundation/labs/`
+const PURPLE_BOOK_PREFIX = `${RENDERER_SRC}/learning/purple-book/`
 const ONTOLOGY_PAGE_FILE = `${RENDERER_SRC}/ontology/OntologyMainlinePage.tsx`
 const READABLE_DIFF_FILE = `${RENDERER_SRC}/ontology/ReadableBusinessDiff.tsx`
 
@@ -146,6 +148,39 @@ export function inspectFile(relPath, content) {
         TS_SUPPRESS_RE,
         'foundation-no-ts-suppress',
         (directive) => `TypeScript suppression "${directive}" is forbidden inside foundation/`,
+      ),
+    )
+    if (normalized.startsWith(FOUNDATION_LABS_PREFIX)) {
+      violations.push(
+        ...collectLineMatches(
+          content,
+          SHELL_EFFECT_OR_TIMER_RE,
+          'foundation-labs-no-effect-or-timer',
+          (name) => `Imperative hook/timer "${name}()" is forbidden inside foundation/labs/`,
+        ),
+      )
+    }
+  }
+
+  if (
+    normalized.startsWith(PURPLE_BOOK_PREFIX) &&
+    (normalized.endsWith('.ts') || normalized.endsWith('.tsx'))
+  ) {
+    violations.push(
+      ...collectLineMatches(
+        content,
+        SHELL_EFFECT_OR_TIMER_RE,
+        'purple-book-no-effect-or-timer',
+        (name) => `Imperative hook/timer "${name}()" is forbidden inside learning/purple-book/`,
+      ),
+    )
+    violations.push(
+      ...collectLineMatches(
+        content,
+        TS_SUPPRESS_RE,
+        'purple-book-no-ts-suppress',
+        (directive) =>
+          `TypeScript suppression "${directive}" is forbidden inside learning/purple-book/`,
       ),
     )
   }

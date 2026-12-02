@@ -21,6 +21,7 @@ chips:
    - 正文与表单控件：`14px`（line-height `1.6`），高密度表格单元：`13px`
    - 徽标、辅助说明、元信息：`12px`（line-height `1.5`）
    - 眉标（Eyebrow）：`11px`（weight `600`，`letter-spacing: 0.08em`）
+   - **最低字号底线**：全部 UI 文案、微图谱节点标签、计数徽标与协议标注均须保持 `>= 11px`（严禁使用 `9px` / `10px` 极小字号造成阅读疲劳与高分屏发虚）。
 3. **等宽数字对齐**：进度统计（`2 / 8`）、项目版本号、轮次计数、表格数值列必须启用 `font-variant-numeric: tabular-nums`。
 
 ## Why it holds

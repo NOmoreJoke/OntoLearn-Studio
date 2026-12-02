@@ -48,7 +48,7 @@ jobs:
             npm run package:release:mac
           else
             npx --workspace @ontolearn/desktop electron-builder --mac dmg --arm64 --publish never \
-              -c.forceCodeSigning=false -c.mac.identity=null -c.mac.hardenedRuntime=false -c.mac.notarize=false
+              -c.forceCodeSigning=false -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false
           fi
       - run: npm run release:hygiene
       - name: Generate SHA-256 checksum

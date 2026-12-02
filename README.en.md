@@ -90,10 +90,10 @@ flowchart LR
 
 Download installers from the [Latest GitHub Release](https://github.com/NOmoreJoke/OntoLearn-Studio/releases/latest):
 
-| Platform    | Architecture                   | Package                                | Community Unsigned First-Launch Notes                                                                                                                                       |
-| :---------- | :----------------------------- | :------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **macOS**   | Apple Silicon (`arm64`, M1–M4) | `OntoLearn.Studio-<version>-arm64.dmg` | Drag `OntoLearn Studio.app` into Applications; if Gatekeeper blocks the unsigned community build, run once in Terminal:<br>`xattr -cr "/Applications/OntoLearn Studio.app"` |
-| **Windows** | Windows 10 / 11 (`x64`)        | `OntoLearn.Studio.Setup.<version>.exe` | NSIS installer supports choosing a custom install directory; if Windows SmartScreen prompts, click **More info → Run anyway**                                               |
+| Platform    | Architecture                   | Package                                | Community Unsigned First-Launch Notes                                                                                                                                                                      |
+| :---------- | :----------------------------- | :------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **macOS**   | Apple Silicon (`arm64`, M1–M4) | `OntoLearn.Studio-<version>-arm64.dmg` | Drag `OntoLearn Studio.app` into Applications; if macOS shows an unverified developer prompt on first launch, click **Done**, then open **System Settings → Privacy & Security** and click **Open Anyway** |
+| **Windows** | Windows 10 / 11 (`x64`)        | `OntoLearn.Studio.Setup.<version>.exe` | NSIS installer supports choosing a custom install directory; if Windows SmartScreen prompts, click **More info → Run anyway**                                                                              |
 
 > Note: The release workflow automatically produces signed/notarized artifacts when Apple `CSC_LINK` / notarization or Windows `WIN_CSC_LINK` secrets are configured; without external signing credentials, it builds community unsigned installers accompanied by `SHA256SUMS.txt`.
 

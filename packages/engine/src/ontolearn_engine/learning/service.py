@@ -11,10 +11,12 @@ from typing import Protocol
 
 from .baselines import file_digest, read_json, verify
 
+_UNSET = object()
+
 ASSISTANCE = ("independent", "partial-hints", "full-demonstration", "agent-full-assistance")
 
-COURSE_VERSION = "offline-course-2"
-GLOSSARY_VERSION = "glossary-2"
+COURSE_VERSION = "offline-course-3"
+GLOSSARY_VERSION = "glossary-3"
 CHECKS_VERSION = "learning-checks-2"
 
 ONTOLOGY_MODEL_CHECK = "ontology-model"
@@ -542,12 +544,22 @@ class LearningService:
         )
         return updated, feedback
 
-    def report_record(self, attempt: Attempt) -> dict:
+    def report_record(
+        self,
+        attempt: Attempt,
+        *,
+        course_version: str | None | object = _UNSET,
+        course_extension_version: str | None | object = _UNSET,
+        manifest_sha256: str | None | object = _UNSET,
+    ) -> dict:
         """Whitelisted projection for T10; caller persists it through T01 only.
 
         The existing projection keys stay unchanged; the bound content versions
         are added so a report can be tied to manifest SHA + courseVersion +
         courseExtensionVersion instead of the unchanged fixture version string.
+        When projecting historical attempts, callers may supply persisted
+        version/digest metadata (including explicit None) so prior course-2
+        records are not mislabeled.
         """
         return {
             "context": asdict(attempt.context),
@@ -557,7 +569,13 @@ class LearningService:
             "independentTransferSuccess": attempt.independent_transfer_success,
             "checkStatus": attempt.check_status,
             "evidenceIds": list(attempt.evidence_ids),
-            "courseVersion": self.course_version,
-            "courseExtensionVersion": self.course_extension_version,
-            "manifestSha256": self.manifest_sha256,
+            "courseVersion": self.course_version if course_version is _UNSET else course_version,
+            "courseExtensionVersion": (
+                self.course_extension_version
+                if course_extension_version is _UNSET
+                else course_extension_version
+            ),
+            "manifestSha256": self.manifest_sha256
+            if manifest_sha256 is _UNSET
+            else manifest_sha256,
         }

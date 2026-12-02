@@ -5,6 +5,7 @@ import { AgentPanel } from '../agent/agent-panel'
 import type { QueryDraftDTO } from '../query/api002-source-types'
 import type { LearningFixtureTaskId } from '../learning/content'
 import type { LearningController } from '../learning/learning-controller'
+import type { ConceptLabId } from '../learning/purple-book/four-quadrants'
 import { MentorPanel } from '../learning/MentorPanel'
 
 export type AssistantRailTab = 'mentor' | 'agent'
@@ -41,6 +42,7 @@ export type UnifiedAssistantRailProps = {
   onQueryDraft(draft: QueryDraftDTO): void
   onDraftPlan(plan: AgentDraftPlanDTO): void
   onLocalAction(action: AgentAction): void | Promise<void>
+  onOpenConceptLab?(labId: ConceptLabId): void
 }
 
 export function UnifiedAssistantRail({
@@ -70,6 +72,7 @@ export function UnifiedAssistantRail({
   onQueryDraft,
   onDraftPlan,
   onLocalAction,
+  onOpenConceptLab,
 }: UnifiedAssistantRailProps) {
   return (
     <aside
@@ -139,6 +142,29 @@ export function UnifiedAssistantRail({
           aria-labelledby="rail-tab-agent"
           hidden={!open || (Boolean(learningCtl) && activeTab !== 'agent')}
         >
+          <section
+            className="w9-agent-harness-bar"
+            data-testid="agent-harness-rail-bar"
+            aria-label="Agent Harness 四层透明护栏"
+          >
+            <div className="w9-agent-harness-bar-top">
+              <strong>Agent Harness 护栏</strong>
+              {onOpenConceptLab && (
+                <button
+                  type="button"
+                  className="pb-chip-btn"
+                  data-testid="agent-harness-open-lab6"
+                  onClick={() => onOpenConceptLab('lab-06-agent-harness')}
+                >
+                  Lab 6 护栏演练 ↗
+                </button>
+              )}
+            </div>
+            <span>
+              LLM 负责提出 Proposal → 概念/规则/白名单与 Diff 校验拦截 →
+              人工确认后原子提交（紫皮书第 6 章）。
+            </span>
+          </section>
           <AgentPanel
             key={`${projectId}:${generation}`}
             projectId={projectId}

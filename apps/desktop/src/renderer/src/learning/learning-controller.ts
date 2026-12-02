@@ -319,8 +319,13 @@ export class LearningController {
       this.#finishBusy()
     }
   }
-  async recordObservation(observation: LearningObservationDTO): Promise<void> {
-    const task = this.#currentTask()
+  async recordObservation(
+    observation: LearningObservationDTO,
+    targetTaskId?: string,
+  ): Promise<void> {
+    const task = targetTaskId
+      ? this.#state.learning?.tasks.find((item) => item.taskId === targetTaskId)
+      : this.#currentTask()
     const projectId = this.#state.selectedProjectId
     if (!task || !projectId || !this.#guard(projectId)) return
     this.#set({ busy: true, error: undefined })

@@ -338,11 +338,14 @@ def test_read_projection_shape_size_and_zero_hint_leak(owned):
     ontology = task_view(state, "business-ontology")
     assert ontology["checkStatus"] == "not-checked" and ontology["revealedHints"] == []
     assert ontology["maxHintLevel"] == 0 and ontology["attemptId"] is None
-    assert [reading["id"] for reading in ontology["readings"]] == ["business-question"]
+    assert [reading["id"] for reading in ontology["readings"]] == [
+        "business-question",
+        "four-ontologies-map",
+    ]
     # The local answer key never leaves the engine with the reading material.
     raw = json.dumps(ontology["readings"], ensure_ascii=False)
     assert "answerKey" not in raw and "answer" not in raw
-    assert len(state["glossary"]) == 27
+    assert len(state["glossary"]) == 39
     assert state["courseMeta"]["case"] == "设备运维"
     assert state["courseMeta"]["firstTask"] == "business-ontology"
     assert len(state["courseMeta"]["manifestSha256"]) == 64

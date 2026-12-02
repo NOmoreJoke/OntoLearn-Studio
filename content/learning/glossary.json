@@ -1,5 +1,5 @@
 {
-  "version": "glossary-2",
+  "version": "glossary-3",
   "entries": [
     {
       "term": "本体",
@@ -7,7 +7,14 @@
       "example": "设备、告警及设备关联告警。",
       "technical": "用RDF/OWL表达受支持的类与属性。",
       "boundary": "本体描述业务对象与关系；本软件只支持附录C列出的RDF/OWL子集，不等于完整本体语言。",
-      "aliases": ["Ontology", "语义模型"]
+      "aliases": ["Ontology", "语义模型"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "OWL/RDF 本体模型",
+        "kg": "图谱模式与词表",
+        "palantir": "Object/Link/Action 模型",
+        "agent": "语义沙箱与词表底座"
+      }
     },
     {
       "term": "类",
@@ -15,7 +22,14 @@
       "example": "Equipment表示设备这一类。",
       "technical": "可作为rdf:type的对象。",
       "boundary": "类回答“是哪一类”；类不是一台具体设备。",
-      "aliases": ["Class", "分类"]
+      "aliases": ["Class", "分类"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "owl:Class / rdfs:Class",
+        "kg": "Node Label（节点标签）",
+        "palantir": "Object Type（对象类型）",
+        "agent": "Concept Schema（概念类别）"
+      }
     },
     {
       "term": "个体",
@@ -23,7 +37,14 @@
       "example": "equipment/001是泵站A。",
       "technical": "具有稳定IRI的实例资源。",
       "boundary": "个体回答“是哪一个”；显示名相同不代表身份相同。",
-      "aliases": ["Individual", "实例"]
+      "aliases": ["Individual", "实例"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "NamedIndividual (稳定 IRI)",
+        "kg": "带主键的节点实例",
+        "palantir": "Object Instance（业务对象）",
+        "agent": "Context Entity（上下文实体）"
+      }
     },
     {
       "term": "属性",
@@ -31,7 +52,14 @@
       "example": "设备名称或设备关联告警。",
       "technical": "数据属性连接字面量，对象属性连接资源。",
       "boundary": "本条目是总述：连接另一个对象的是对象属性，连接字面量的是数据属性。",
-      "aliases": ["Property", "属性总述"]
+      "aliases": ["Property", "属性总述"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "ObjectProperty / DatatypeProperty",
+        "kg": "点属性 / 边属性",
+        "palantir": "Property / Link Type",
+        "agent": "Slot / Parameter"
+      }
     },
     {
       "term": "关系",
@@ -39,7 +67,14 @@
       "example": "001关联A01。",
       "technical": "RDF谓词连接主语和资源对象。",
       "boundary": "RDF属性有方向；反向查询不等于自动产生反向断言。",
-      "aliases": ["Relation", "关联"]
+      "aliases": ["Relation", "关联"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "owl:ObjectProperty（有向边）",
+        "kg": "Edge / Relationship",
+        "palantir": "Link Type（对象链接）",
+        "agent": "Relation / Tool Edge"
+      }
     },
     {
       "term": "RDF",
@@ -47,7 +82,14 @@
       "example": "001—名称—泵站A。",
       "technical": "主语、谓语、对象组成三元组。",
       "boundary": "三元组是单向陈述；缺少陈述不能推出它的否定。",
-      "aliases": ["Resource Description Framework", "三元组"]
+      "aliases": ["Resource Description Framework", "三元组"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "S-P-O 三元组标准模型",
+        "kg": "无原生边属性的图谱格式",
+        "palantir": "底层事件实体化表达",
+        "agent": "结构化事实与上下文载体"
+      }
     },
     {
       "term": "OWL",
@@ -55,7 +97,14 @@
       "example": "定义Equipment类。",
       "technical": "本产品仅支持附录C中的子集。",
       "boundary": "本软件只承诺附录C列出的构造子集合，不承诺完整OWL语义。",
-      "aliases": ["Web Ontology Language"]
+      "aliases": ["Web Ontology Language"],
+      "category": "owl-semantics",
+      "crossParadigm": {
+        "semantic": "逻辑公理与推理语言（本软受控子集）",
+        "kg": "较少使用全量公理",
+        "palantir": "类型与基数约束原型",
+        "agent": "形式化边界声明参考"
+      }
     },
     {
       "term": "SPARQL",
@@ -63,7 +112,14 @@
       "example": "查High且Open的告警。",
       "technical": "P0仅项目内只读SELECT/ASK。",
       "boundary": "只支持项目内只读查询；跨项目全文检索不在本课程范围。",
-      "aliases": ["SPARQL Query"]
+      "aliases": ["SPARQL Query"],
+      "category": "engineering",
+      "crossParadigm": {
+        "semantic": "标准 RDF 图查询语言",
+        "kg": "对应 Cypher / Gremlin 遍历",
+        "palantir": "Object Set Search / Filter",
+        "agent": "只读检索工具"
+      }
     },
     {
       "term": "SHACL",
@@ -71,7 +127,14 @@
       "example": "设备名称必须填写。",
       "technical": "targetClass/path/minCount等受支持模板，必须说明数据范围。",
       "boundary": "只检查明确选定的数据范围与受支持模板；不会推断你没有声明的约束。",
-      "aliases": ["Shapes Constraint Language", "约束校验"]
+      "aliases": ["Shapes Constraint Language", "约束校验"],
+      "category": "engineering",
+      "crossParadigm": {
+        "semantic": "封闭世界形态约束校验",
+        "kg": "ETL 入库质量规则",
+        "palantir": "Action Precondition 校验",
+        "agent": "Proposal 确定性校验器"
+      }
     },
     {
       "term": "数据映射",
@@ -79,7 +142,14 @@
       "example": "CSV的001转为equipment/001。",
       "technical": "保留源行、所有权、转换与身份规则。",
       "boundary": "身份字段必须稳定：源文件重排不应该改变同一个实体的身份。",
-      "aliases": ["Mapping", "映射"]
+      "aliases": ["Mapping", "映射"],
+      "category": "engineering",
+      "crossParadigm": {
+        "semantic": "表行到稳定 IRI 事实转换",
+        "kg": "图谱 ETL 对齐管道",
+        "palantir": "Backing Dataset Sync",
+        "agent": "实体接地 Grounding"
+      }
     },
     {
       "term": "推理",
@@ -87,7 +157,14 @@
       "example": "A01让001成为高风险设备。",
       "technical": "先RDFS闭包，再一阶段规则，输出不继续触发。",
       "boundary": "输入一变，旧推导就会过期；删除推导不等于删除源事实。",
-      "aliases": ["Reasoning", "规则推演"]
+      "aliases": ["Reasoning", "规则推演"],
+      "category": "owl-semantics",
+      "crossParadigm": {
+        "semantic": "RDFS 闭包 + 一阶段规则",
+        "kg": "多跳路径图计算",
+        "palantir": "Derived Property 派生字段",
+        "agent": "确定性派生（禁混 LLM 猜想）"
+      }
     },
     {
       "term": "能力问题",
@@ -95,7 +172,14 @@
       "example": "有哪些未闭环高危告警？",
       "technical": "将业务目标落实为可执行查询与验收。",
       "boundary": "能力问题不是泛泛的领域介绍，它必须可以被结果核对。",
-      "aliases": ["Competency Question", "能力问句"]
+      "aliases": ["Competency Question", "能力问句"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "可查询验收的业务问句",
+        "kg": "图遍历需求问题",
+        "palantir": "决策问题与指标视图",
+        "agent": "评测基准与任务边界"
+      }
     },
     {
       "term": "断言事实",
@@ -103,7 +187,14 @@
       "example": "001名称为泵站A。",
       "technical": "存于当前断言层，不由推理产生。",
       "boundary": "断言不等于推导结果；两者在报告里要分开列。",
-      "aliases": ["Asserted Fact", "断言"]
+      "aliases": ["Asserted Fact", "断言"],
+      "category": "engineering",
+      "crossParadigm": {
+        "semantic": "显式录入/映射的 ABox 事实",
+        "kg": "原始录入节点与边",
+        "palantir": "源数据映射对象属性",
+        "agent": "已验证上下文输入"
+      }
     },
     {
       "term": "当前推导结果",
@@ -111,7 +202,14 @@
       "example": "001属于HighRiskEquipment。",
       "technical": "输入改变会过期，重算可撤回，不能误删断言。",
       "boundary": "推导结果必须显示来源、版本与过期状态，不能当作源事实来删改。",
-      "aliases": ["Derived Fact", "推导"]
+      "aliases": ["Derived Fact", "推导"],
+      "category": "owl-semantics",
+      "crossParadigm": {
+        "semantic": "规则/闭包自动派生三元组",
+        "kg": "派生关系或计算属性",
+        "palantir": "Derived Metric / Flag",
+        "agent": "规则判定输出标签"
+      }
     },
     {
       "term": "行为",
@@ -119,7 +217,14 @@
       "example": "高危告警创建巡检单。",
       "technical": "条件使用冻结快照，写入意图先做竞争检查。",
       "boundary": "行为只做受控内部动作；不会向外部系统写回，也不跨出快照范围。",
-      "aliases": ["Behavior", "行为定义"]
+      "aliases": ["Behavior", "行为定义"],
+      "category": "architecture",
+      "crossParadigm": {
+        "semantic": "无原生写行为",
+        "kg": "图写脚本 / 触发器",
+        "palantir": "Action（带前置条件与回写）",
+        "agent": "Whitelisted Skill / Action"
+      }
     },
     {
       "term": "沙盘",
@@ -127,7 +232,14 @@
       "example": "产能3与4的积压对比。",
       "technical": "固定轮次、隔离状态、已提交轮次不可改写。",
       "boundary": "沙盘遵守固定轮次语义，不继承参考产品的场景寿命或自动同步规则。",
-      "aliases": ["Sandbox", "沙盘推演"]
+      "aliases": ["Sandbox", "沙盘推演"],
+      "category": "architecture",
+      "crossParadigm": {
+        "semantic": "隔离图副本推演",
+        "kg": "只读图仿真副本",
+        "palantir": "Scenario Simulation",
+        "agent": "Dry-run 沙箱演练"
+      }
     },
     {
       "term": "快照",
@@ -135,7 +247,14 @@
       "example": "行为运行前的状态。",
       "technical": "绑定版本；恢复会覆盖后续操作，应与撤销一次修改区分。",
       "boundary": "恢复整份快照与撤销单次修改是两种动作，不能混用。",
-      "aliases": ["Snapshot", "检查点"]
+      "aliases": ["Snapshot", "检查点"],
+      "category": "engineering",
+      "crossParadigm": {
+        "semantic": "不可变图版本视图",
+        "kg": "图数据库备份点",
+        "palantir": "Dataset / Branch Snapshot",
+        "agent": "执行前状态检查点"
+      }
     },
     {
       "term": "ChangeSet",
@@ -143,7 +262,14 @@
       "example": "Agent建议改两台设备。",
       "technical": "绑定基准版本并原子提交，旧基准拒绝覆盖。",
       "boundary": "写入必须先预览再确认；旧基准上的提交会被拒绝而不是覆盖。",
-      "aliases": ["变更集", "变更集合"]
+      "aliases": ["变更集", "变更集合"],
+      "category": "engineering",
+      "crossParadigm": {
+        "semantic": "原子版本化三元组变更集",
+        "kg": "事务批写操作",
+        "palantir": "Ontology Edit Proposal",
+        "agent": "可审计 Diff 提交单元"
+      }
     },
     {
       "term": "已过期",
@@ -151,7 +277,14 @@
       "example": "改A01后旧风险结论。",
       "technical": "可查看但不能无标识作为当前结论。",
       "boundary": "过期结果只能作为历史回看，重新检查之后才有当前结论。",
-      "aliases": ["Stale", "过期"]
+      "aliases": ["Stale", "过期"],
+      "category": "engineering",
+      "crossParadigm": {
+        "semantic": "依赖快照前进后失效状态",
+        "kg": "缓存图计算失效",
+        "palantir": "Stale Sync / Out-of-date",
+        "agent": "STALE_CONTEXT 熔断态"
+      }
     },
     {
       "term": "Diff",
@@ -159,7 +292,14 @@
       "example": "新增、变更、删除哪些事实。",
       "technical": "确认前展示ChangeSet的完整差异。",
       "boundary": "差异是预览，不是已提交结果；确认之前没有任何写入发生。",
-      "aliases": ["差异", "变更对比"]
+      "aliases": ["差异", "变更对比"],
+      "category": "engineering",
+      "crossParadigm": {
+        "semantic": "提交前事实增删对比",
+        "kg": "图变更预览",
+        "palantir": "Action Preview Diff",
+        "agent": "人工确认前置差异"
+      }
     },
     {
       "term": "开放世界假设",
@@ -167,7 +307,14 @@
       "example": "删除A03后003显示未记录告警。",
       "technical": "RDF缺少陈述不能推出其否定；SHACL只检查选定数据范围。",
       "boundary": "数据缺失与业务否定要分开；不会扩展出引擎不支持的否定规则。",
-      "aliases": ["Open World", "开放世界"]
+      "aliases": ["Open World", "开放世界"],
+      "category": "owl-semantics",
+      "crossParadigm": {
+        "semantic": "未记录 ≠ 不存在（OWA）",
+        "kg": "对应相反的 CWA 图谱默认",
+        "palantir": "执行域采用 CWA",
+        "agent": "意图开放 + 校验封闭"
+      }
     },
     {
       "term": "定义域",
@@ -175,7 +322,14 @@
       "example": "若assignedTo的domain为Equipment，关联的主语可推为设备。",
       "technical": "rdfs:domain是类型推理，不是填写校验或禁止其他主语。",
       "boundary": "多项定义域声明不能随意解释成“任选其一”；必填校验请用SHACL。",
-      "aliases": ["Domain", "rdfs:domain"]
+      "aliases": ["Domain", "rdfs:domain"],
+      "category": "owl-semantics",
+      "crossParadigm": {
+        "semantic": "rdfs:domain 类型推导",
+        "kg": "起点节点标签约束",
+        "palantir": "Link Source Object Type",
+        "agent": "参数主语类型提示"
+      }
     },
     {
       "term": "值域",
@@ -183,7 +337,14 @@
       "example": "若assignedTo的range为Person，关联对象可推为人员。",
       "technical": "rdfs:range是类型推理；必填、数据类型和允许值校验应使用SHACL。",
       "boundary": "值域声明只用于类型推导；把它当必填会得到错误结论。",
-      "aliases": ["Range", "rdfs:range"]
+      "aliases": ["Range", "rdfs:range"],
+      "category": "owl-semantics",
+      "crossParadigm": {
+        "semantic": "rdfs:range 类型推导",
+        "kg": "终点节点/数据类型约束",
+        "palantir": "Link Target Type",
+        "agent": "参数宾语类型提示"
+      }
     },
     {
       "term": "IRI / 稳定身份",
@@ -191,7 +352,14 @@
       "example": "equipment/001、alarm/A01、person/L01 都是课程里使用的稳定身份。",
       "technical": "IRI是资源的全局标识；本软件用 urn:ontolearn:learning: 承载课程命名空间。",
       "boundary": "Palantir 主键 ≠ 本软件 IRI；改身份不能悄悄当作修改显示名称。",
-      "aliases": ["主键", "Primary Key", "PK"]
+      "aliases": ["主键", "Primary Key", "PK"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "全局唯一稳定资源 IRI",
+        "kg": "Global Entity ID",
+        "palantir": "Primary Key（局部主键）",
+        "agent": "Entity Grounding ID"
+      }
     },
     {
       "term": "对象属性",
@@ -199,7 +367,14 @@
       "example": "equipment/001 assignedTo person/L01。",
       "technical": "对象属性连接资源；RDF属性有方向，反向查询不等于自动产生反向断言。",
       "boundary": "对象属性连接的是另一个对象；把对象关系建成数据属性或声明成字面量属性会被课程检查判为需要修复。",
-      "aliases": ["Object Property", "对象关系"]
+      "aliases": ["Object Property", "对象关系"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "owl:ObjectProperty",
+        "kg": "Entity-to-Entity Edge",
+        "palantir": "Link Type",
+        "agent": "Object Relation"
+      }
     },
     {
       "term": "数据属性",
@@ -207,7 +382,14 @@
       "example": "equipment/001 name \"泵站A\"。",
       "technical": "数据属性连接字面量，不参与个体之间的类型推理。",
       "boundary": "值不是另一个对象的关系；人员是另一个对象，应使用对象属性而不是数据属性。",
-      "aliases": ["Datatype Property", "字面量属性"]
+      "aliases": ["Datatype Property", "字面量属性"],
+      "category": "foundation",
+      "crossParadigm": {
+        "semantic": "owl:DatatypeProperty",
+        "kg": "Node Property（字面量值）",
+        "palantir": "Object Property",
+        "agent": "Literal Slot"
+      }
     },
     {
       "term": "场景",
@@ -215,7 +397,158 @@
       "example": "E.5 场景比较直接产能3与4的固定轮次结果。",
       "technical": "沙盘遵守固定轮次语义，隔离状态，已提交轮次不可改写。",
       "boundary": "本软件遵守固定轮次语义，不继承 Foundry 场景寿命或自动同步规则。",
-      "aliases": ["Scenario", "沙盘场景"]
+      "aliases": ["Scenario", "沙盘场景"],
+      "category": "architecture",
+      "crossParadigm": {
+        "semantic": "基线推演快照",
+        "kg": "图仿真场景",
+        "palantir": "Scenario（固定轮次隔离）",
+        "agent": "多轮策略推演沙箱"
+      }
+    },
+    {
+      "term": "四象本体框架",
+      "plain": "用“静态/动态”和“严谨/务实”两根轴把四类本体统一起来的坐标系。",
+      "example": "语义本体看推导，图谱看多跳遍历，Palantir 看动作闭环，Agent 看四层护栏。",
+      "technical": "《本体论紫皮书》第 1–2 章核心分类：Semantic / KG(LPG) / Palantir / Agent Harness。",
+      "boundary": "四象并非互斥替代，而是按业务目标选起点，必要时按路径组合演进。",
+      "aliases": ["Four Quadrants", "四象框架"],
+      "category": "architecture",
+      "crossParadigm": {
+        "semantic": "静态 × 严谨（OWL/RDFS）",
+        "kg": "静态 × 务实（LPG/图谱）",
+        "palantir": "动态 × 务实（Object-Action）",
+        "agent": "动态 × 严谨（Agent Harness）"
+      }
+    },
+    {
+      "term": "本体五件套",
+      "plain": "落地一个最小可用本体模型必不可少的五类要素。",
+      "example": "类、关系、属性、唯一身份规则，以及校验或推导规则。",
+      "technical": "Class + ObjectProperty + DatatypeProperty + Identity Policy + Constraints/Rules。",
+      "boundary": "缺了稳定身份与约束规则，只有画图框线不能算可运行的本体。",
+      "aliases": ["Five Elements of Ontology", "五件套"],
+      "category": "foundation"
+    },
+    {
+      "term": "TBox / ABox",
+      "plain": "概念模具（结构层）与具体事实（实例层）的严格分工。",
+      "example": "“黑金会员是会员的子类”属于 TBox；“王敏 #M-018 实付 36 元”属于 ABox。",
+      "technical": "Terminological Box（类/属性公理）与 Assertional Box（个体断言事实）。",
+      "boundary": "修改 TBox 会令全量规则与查询口径过期；修改 ABox 只影响当前实例快照。",
+      "aliases": ["TBox", "ABox", "结构层与事实层"],
+      "category": "owl-semantics",
+      "crossParadigm": {
+        "semantic": "TBox 公理 vs ABox 断言",
+        "kg": "Graph Schema vs 图实例数据",
+        "palantir": "Ontology Definition vs Object Rows",
+        "agent": "Domain Spec vs Session Facts"
+      }
+    },
+    {
+      "term": "封闭世界假设 (CWA)",
+      "plain": "库里没查到、没填全的，就视为缺失或不存在并直接拦截。",
+      "example": "SHACL 检查订单缺少门店编码时立刻报错拒绝提交。",
+      "technical": "Closed World Assumption：未显式出现的事实按否定或违规处理。",
+      "boundary": "SHACL 校验与 Palantir 动作前置检查采用 CWA；OWL/RDFS 逻辑推理默认 OWA。",
+      "aliases": ["CWA", "Closed World Assumption", "封闭世界"],
+      "category": "owl-semantics",
+      "crossParadigm": {
+        "semantic": "pySHACL 校验边界（与 OWA 互补）",
+        "kg": "图谱默认遍历假设",
+        "palantir": "Action Precondition 强校验",
+        "agent": "工具白名单与规则门禁"
+      }
+    },
+    {
+      "term": "标签属性图 (LPG)",
+      "plain": "允许直接在连线（边）上挂属性键值对的工程图谱模型。",
+      "example": "在“投资”边上直接写入持股比例 0.51 与起始年份。",
+      "technical": "Labeled Property Graph（如 Neo4j/Cypher），支持带属性的有向边与变长路径。",
+      "boundary": "LPG 边可挂属性但边本身难再被当成节点连边；RDF 须用事件实体化解决。",
+      "aliases": ["LPG", "Labeled Property Graph", "属性图"],
+      "category": "architecture"
+    },
+    {
+      "term": "图遍历",
+      "plain": "从一个对象出发沿着关系边一步步往外走，找出关联节点或路径。",
+      "example": "从王敏 #M-018 → 订单 #SO-101 → 静安店 → 店长 #EMP-07。",
+      "technical": "Multi-hop Graph Traversal / Property Path Matching。",
+      "boundary": "图遍历只沿着已有边找路，不会自动证明逻辑矛盾或替代规则推导。",
+      "aliases": ["Graph Traversal", "多跳遍历"],
+      "category": "architecture"
+    },
+    {
+      "term": "Writeback（回写）",
+      "plain": "把本体决策产生的动作结果写回到外部业务数据库或运营系统。",
+      "example": "把免单券赔付状态同步、异步或夜间批量写回订单系统。",
+      "technical": "Operational Writeback（Sync / Async / Batch），须配合幂等键与权限控制。",
+      "boundary": "本软件 05–06 模块刻意保持隔离沙盘推演，不直接向外部生产系统写回。",
+      "aliases": ["Writeback", "回写", "写回"],
+      "category": "architecture",
+      "crossParadigm": {
+        "semantic": "不涉及外部系统写回",
+        "kg": "ETL 回流或衍生图写入",
+        "palantir": "Action Writeback（Sync/Async/Batch）",
+        "agent": "严禁模型直写，须经人工批复"
+      }
+    },
+    {
+      "term": "Agent Harness",
+      "plain": "把大模型关进概念、规则、流程与工具白名单四层确定性护栏里的治理框架。",
+      "example": "拦截 AI 试图跳过民航维修工卡 CRITICAL 必检项的违规指令。",
+      "technical": "Concept → Rule → SOP → Skill Whitelist 四层语义沙箱。",
+      "boundary": "规则与白名单裁决层必须由确定性代码承担，绝不能用第二个大模型代替。",
+      "aliases": ["Harness", "语义护栏", "Agent 约束框架"],
+      "category": "architecture",
+      "crossParadigm": {
+        "semantic": "概念与不可满足逻辑门槛",
+        "kg": "只读子图检索边界",
+        "palantir": "Action Permission & Pre-check",
+        "agent": "四层语义护栏（Concept/Rule/SOP/Skill）"
+      }
+    },
+    {
+      "term": "Proposal（操作提案）",
+      "plain": "AI 或沙盒先提出一份“打算怎么改”的草稿，在确认之前绝不写入正式项目。",
+      "example": "AI 助手生成查询草稿或本体变更建议，经完整 Diff 确认后才生效。",
+      "technical": "Draft Change Plan / Uncommitted Proposal awaiting human approval.",
+      "boundary": "Proposal 不是已提交事实；过期的上下文会拒绝提交（STALE_CONTEXT）。",
+      "aliases": ["Proposal", "操作提案", "变更提案"],
+      "category": "engineering"
+    },
+    {
+      "term": "Schema 漂移",
+      "plain": "上游业务系统悄悄改了列名、表结构或枚举口径，导致原有映射默默失效。",
+      "example": "CSV 把 store_id 改名为 shop_code，导致订单找不到门店。",
+      "technical": "Upstream Schema Drift between source tables and ontology mapping.",
+      "boundary": "必须通过提交前 Diff 预览与冲突拦截发现漂移，不能靠自动静默忽略。",
+      "aliases": ["Schema Drift", "模式漂移"],
+      "category": "engineering"
+    },
+    {
+      "term": "GraphRAG",
+      "plain": "把知识图谱的多跳子图检索与大模型问答结合，减少幻觉并提高溯源能力。",
+      "example": "先按设备与告警子图精准召回相关事实，再交给模型总结巡检建议。",
+      "technical": "Graph-augmented Retrieval-Augmented Generation。",
+      "boundary": "GraphRAG 增强召回上下文，但不等于形式化逻辑证明或无约束写库权限。",
+      "aliases": ["图谱增强检索", "Graph RAG"],
+      "category": "architecture"
+    },
+    {
+      "term": "OWL 属性语义特征",
+      "plain": "描述关系本身规律的七个逻辑开关（传递、对称、非对称、自反、非自反、函数、反函数）。",
+      "example": "位于具有传递性；函数性在开放世界下会推出 owl:sameAs 而非报错（见 00 Lab 3）。",
+      "technical": "Transitive / Symmetric / Asymmetric / Reflexive / Irreflexive / Functional / InverseFunctional。",
+      "boundary": "本软件教学沙盒 Lab 3 提供 10 项全交互微推演；生产引擎 01–04 仅启用可判定的 RDFS+规则+pySHACL。",
+      "aliases": ["OWL Property Characteristics", "OWL 七大特征", "sameAs", "disjointWith"],
+      "category": "owl-semantics",
+      "crossParadigm": {
+        "semantic": "OWL 7 大属性特征与公理",
+        "kg": "多跳路径与去重对齐规则",
+        "palantir": "Link Cardinality & Integrity",
+        "agent": "结构不变量与实体消歧约束"
+      }
     }
   ]
 }

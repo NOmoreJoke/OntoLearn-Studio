@@ -92,7 +92,7 @@ flowchart LR
 
 | 平台        | 目标架构                       | 安装包格式                             | 社区无签名构建首次启动说明                                                                                                             |
 | :---------- | :----------------------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------- |
-| **macOS**   | Apple Silicon (`arm64`, M1–M4) | `OntoLearn.Studio-<version>-arm64.dmg` | 打开 DMG 拖入「应用程序」；若提示「无法验证开发者」，在终端执行一次：<br>`xattr -cr "/Applications/OntoLearn Studio.app"` 即可正常打开 |
+| **macOS**   | Apple Silicon (`arm64`, M1–M4) | `OntoLearn.Studio-<version>-arm64.dmg` | 打开 DMG 拖入「应用程序」；首次启动若提示「无法验证开发者」，点击「完成」，前往 **系统设置 → 隐私与安全性** 点击 **「仍要打开」** 即可 |
 | **Windows** | Windows 10 / 11 (`x64`)        | `OntoLearn.Studio.Setup.<version>.exe` | 安装向导支持自定义安装目录（如 `D:\OntoLearn Studio`）；若弹出 Windows SmartScreen 提示，点击 **「更多信息 → 仍要运行」** 即可         |
 
 > 说明：仓库工作流支持注入 Apple `CSC_LINK` / 公证凭据或 Windows `WIN_CSC_LINK` 构建正式签名包；未注入外部签名凭据时，自动发布带 `SHA256SUMS.txt` 的社区无签名安装包。

@@ -177,7 +177,7 @@ def test_agent_full_assistance_invalidation_mode_switch_and_new_attempt_ledger()
         "independentTransferSuccess": False,
         "checkStatus": "passed",
         "evidenceIds": ["unit-only:attempt-2:transfer-repair"],
-        "courseVersion": "offline-course-2",
+        "courseVersion": "offline-course-3",
         "courseExtensionVersion": "ext-1",
         "manifestSha256": file_digest(ROOT / "tests/fixtures/product-baselines/manifest.json"),
     }
@@ -387,20 +387,23 @@ def test_ontology_model_missing_target_triple_is_reported():
 
 def test_mounted_readings_are_read_only_and_never_score():
     learning, _ = service()
-    assert learning.course_version == "offline-course-2"
-    assert learning.glossary_version == "glossary-2"
+    assert learning.course_version == "offline-course-3"
+    assert learning.glossary_version == "glossary-3"
     assert learning.checks_version == "learning-checks-2"
     assert learning.course_extension_version == "ext-1"
     assert learning.manifest_sha256 == file_digest(
         ROOT / "tests/fixtures/product-baselines/manifest.json"
     )
     readings = learning.readings_for("business-ontology")
-    assert [reading["id"] for reading in readings] == ["business-question"]
+    assert [reading["id"] for reading in readings] == ["business-question", "four-ontologies-map"]
     assert readings[0]["optional"] is False
+    assert readings[1]["optional"] is True
     assert learning.readings_for("scenario")[0]["optional"] is True
     assert learning.readings_for("mapping")[0]["id"] == "mapping-diff-read"
     assert learning.readings_for("query")[0]["id"] == "query-scope-read"
+    assert learning.readings_for("quality")[0]["id"] == "owa-cwa-and-tbox-abox"
     assert learning.readings_for("behavior")[0]["id"] == "behavior-conflict-read"
+    assert learning.readings_for("report")[0]["id"] == "agent-harness-governance"
     # Reading and self assessment never touch a score or the assistance record.
     state = learning.begin(context("business-ontology"))
     assert state == Attempt(context("business-ontology"))

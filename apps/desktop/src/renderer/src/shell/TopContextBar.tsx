@@ -109,7 +109,7 @@ export function TopContextBar({
           aria-expanded={railOpen}
           onClick={onToggleRail}
         >
-          {railOpen ? '收起辅助栏' : '展开导师与助手'}
+          {railOpen ? '收起右侧栏' : '展开右侧栏'}
         </button>
       </div>
     </header>

@@ -17,7 +17,7 @@ chips:
    - **门户视图（`PortalShell`：`项目库` / `学习路线图` / `模型与隐私设置`）**：单屏只渲染当前选定一级视图，内容区居中最大宽度 `1200px`，严禁把 8 个模块工作台与设置页同时平铺在同一滚动文档内。
    - **工作台视图（`AppShell`：`01`–`08` 实操模块）**：
      - 顶栏 `ContextTopBar`：固定 `56px` 高，容纳品牌/当前页面上下文、项目版本、保存状态、引导/辅助模式切换、检查点恢复/后台任务抽屉开关与右侧辅助栏收放开关。
-     - 主体三栏：左侧分组导航 `240px` + 中间唯一当前模块工作区 `minmax(0, 1fr)` + 右侧统一辅助栏 `320px`（收起后为 `0px`，中间画布扩展至 `~1200px`）。
+     - 主体三栏：左侧分组导航 `240px` + 中间唯一当前模块工作区 `minmax(0, 1fr)` + 右侧统一辅助栏 `320px`（收起后为 `0px`，中间画布扩展至 `~1200px`；如 `13B` / `13C` 宽屏微实验室默认收起右侧栏时，顶栏收放按钮文案须同步切换为 `展开右侧栏`，避免状态与文案背离）。
      - 底栏反馈条：固定 `48px` 高（或工作台底部状态条），显示修改摘要、检查结果与下一步唯一主动作。
 3. **响应式断点**：
    - `>= 1101px`（`1440px` 标准桌面）：三栏完整显示（右侧栏默认展开，可手动一键收起释放中间宽度）。
@@ -34,6 +34,6 @@ chips:
 
 ## Where it's used
 
-- `design/prototypes/OntoLearn-Studio-Prototype-v2.pen`（`Component / PortalShell`、`Component / AppShell`、`11 V2*` 画板）
+- `design/prototypes/OntoLearn-Studio-Prototype-v2.pen`（`Component / PortalShell`、`Component / AppShell`、`11 V2*`、`12 W7*` 与 `13 W9*` `13A`–`13E` 标杆画板）
 - `apps/desktop/src/renderer/src/App.tsx`
 - `apps/desktop/src/renderer/src/style.css`

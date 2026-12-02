@@ -252,10 +252,11 @@ function MentorSession({
             <section className="mentor-readings" aria-label="任务阅读与自测">
               <h3>任务阅读</h3>
               <p className="mentor-muted">阅读与自测仅记录理解，不改变操作完成或独立迁移判定。</p>
-              {task.readings.map((reading) => (
+              {task.readings.map((reading, readingIndex) => (
                 <ReadingCard
                   key={reading.id}
                   reading={reading}
+                  isPrimaryReading={readingIndex === 0}
                   task={task}
                   busy={blocked}
                   opening={openingReading === reading.id}
@@ -530,6 +531,7 @@ function MentorSession({
 
 function ReadingCard({
   reading,
+  isPrimaryReading,
   task,
   busy,
   opening,
@@ -538,6 +540,7 @@ function ReadingCard({
   lastAssessment,
 }: {
   reading: LearningReadingDTO
+  isPrimaryReading: boolean
   task: LearningTaskStateDTO
   busy: boolean
   opening: boolean
@@ -561,7 +564,9 @@ function ReadingCard({
       <p className="mentor-reading-summary">{reading.summary}</p>
       <button
         type="button"
-        data-testid="learning-reading-open"
+        data-testid={
+          isPrimaryReading ? 'learning-reading-open' : `learning-reading-open-${reading.id}`
+        }
         disabled={busy || (opened && !opening)}
         onClick={() => onOpen(reading.id)}
       >
@@ -593,7 +598,11 @@ function ReadingCard({
                 <button
                   type="button"
                   key={option.id}
-                  data-testid="learning-assessment-option"
+                  data-testid={
+                    isPrimaryReading
+                      ? 'learning-assessment-option'
+                      : `learning-assessment-option-${reading.id}`
+                  }
                   data-option-id={option.id}
                   className={
                     (outcome?.selectedOptionId ?? answered?.selectedOptionId) === option.id
@@ -607,7 +616,14 @@ function ReadingCard({
                 </button>
               ))}
               {live && (
-                <p className="mentor-assessment-outcome" data-testid="learning-assessment-outcome">
+                <p
+                  className="mentor-assessment-outcome"
+                  data-testid={
+                    isPrimaryReading
+                      ? 'learning-assessment-outcome'
+                      : `learning-assessment-outcome-${reading.id}`
+                  }
+                >
                   {live.correct ? '回答正确。' : '回答不正确。'}
                   {live.explanation}
                 </p>

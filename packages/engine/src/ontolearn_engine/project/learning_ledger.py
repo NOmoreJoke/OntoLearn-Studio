@@ -315,7 +315,17 @@ def read_projection(store, project, service):
             "businessQuestion": service.course["businessQuestion"],
             "firstTask": service.course["firstTask"],
         },
-        "glossary": deepcopy(service.glossary["entries"]),
+        "glossary": [
+            {
+                "term": entry["term"],
+                "aliases": list(entry["aliases"]),
+                "plain": entry["plain"],
+                "example": entry["example"],
+                "technical": entry["technical"],
+                "boundary": entry["boundary"],
+            }
+            for entry in service.glossary["entries"]
+        ],
     }
 
 
@@ -465,6 +475,15 @@ def _auto_init(store, project, service, task_id, origin):
         "payload": payload,
         "withdrawn": False,
     }
+
+
+def _needs_course_rollover(current, service):
+    if current is None:
+        return True
+    return (
+        current["course"] != service.course_version
+        or current["payload"].get("courseVersion") != service.course_version
+    )
 
 
 def _claimed_change(store, internal, operation):
@@ -618,7 +637,7 @@ def record_hint(store, project, params, service, origin):
             }
         records = _records(format3.application_state(store, internal))
         current = _current(records, task_id)
-        if current is None:
+        if _needs_course_rollover(current, service):
             current = _auto_init(store, project, service, task_id, origin)
         checkpoint = store.project_checkpoint(internal)
         context = Context(
@@ -746,7 +765,12 @@ def record_observation(store, project, params, service, origin):
             }
         records = _records(format3.application_state(store, internal))
         current = _current(records, task_id)
-        if current is None:
+        # Keep completed legacy attempts intact so observations do not clear prior
+        # completion; incomplete legacy attempts roll over to the active course.
+        if current is None or (
+            _needs_course_rollover(current, service)
+            and not current["payload"].get("operationComplete")
+        ):
             current = _auto_init(store, project, service, task_id, origin)
         payload = deepcopy(current["payload"])
         observations = payload["observations"]
@@ -940,8 +964,8 @@ def check_task(store, project, params, host, origin):
             )
             for record in records
         )
-        was_auto_init = current is None
-        if current is None:
+        was_auto_init = _needs_course_rollover(current, service)
+        if was_auto_init:
             current = _auto_init(store, project, service, task_id, origin)
         checkpoint = store.project_checkpoint(internal)
         snapshot_ref = checkpoint["domainSnapshotRef"]
