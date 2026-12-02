@@ -320,7 +320,7 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     antiIntuitionTrap:
       '初学者常以为“兄弟类天然互斥”，但在开放世界下类默认可重叠（例如一人既是会员又是员工），必须显式写 owl:disjointWith 才能查出互斥错误。',
     engineBoundaryNote:
-      '生产引擎不运行 owl:disjointWith DL 一致性推理；互斥类冲突检查在 04 通过 pySHACL 形态规则显式执行。',
+      '生产引擎不运行 owl:disjointWith DL 一致性推理；如需拦截互斥类冲突，需在 04 显式编写 pySHACL 规则校验。',
     initialEdges: [
       {
         id: 'disj-1',

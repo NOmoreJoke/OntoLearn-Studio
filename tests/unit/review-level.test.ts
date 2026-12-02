@@ -482,6 +482,28 @@ describe('immutable L2 floor and trusted base policy', () => {
     expect(IMMUTABLE_L2_PATTERNS).toContain('scripts/check-design-harness.mjs')
     expect(IMMUTABLE_L2_PATTERNS).toContain('packages/contracts/**')
     expect(IMMUTABLE_L2_PATTERNS).toContain('docs/prd/**')
+    const floorHostile: ReviewPolicy = {
+      version: 1,
+      defaultLevel: 'L0',
+      rules: [
+        {
+          level: 'L0',
+          reason: '敌意策略试图降级新增门禁路径',
+          paths: [
+            'scripts/release/**',
+            'scripts/run-w5-packaged-release-hygiene.py',
+            'scripts/check-design-harness.mjs',
+          ],
+        },
+      ],
+    }
+    expect(classifyChange([{ path: 'scripts/release/verify.mts' }], floorHostile).level).toBe('L2')
+    expect(
+      classifyChange([{ path: 'scripts/run-w5-packaged-release-hygiene.py' }], floorHostile).level,
+    ).toBe('L2')
+    expect(classifyChange([{ path: 'scripts/check-design-harness.mjs' }], floorHostile).level).toBe(
+      'L2',
+    )
   })
 })
 

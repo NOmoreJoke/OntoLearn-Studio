@@ -230,10 +230,13 @@ def test_ledger_projection_strips_extra_glossary_fields_and_reads_v2_attempts(tm
         )
         assert obs_completed["attemptId"] == attempt_id
         assert obs_completed["learningState"]["operationComplete"] is True
-        completed_course_col = store._db.execute(
-            "SELECT course FROM app_learning WHERE attempt=?", (attempt_id,)
-        ).fetchone()[0]
-        assert completed_course_col == "offline-course-2"
+        completed_row = store._db.execute(
+            "SELECT course, payload FROM app_learning WHERE attempt=?", (attempt_id,)
+        ).fetchone()
+        assert completed_row[0] == "offline-course-2"
+        completed_payload = json.loads(completed_row[1])
+        assert completed_payload["courseVersion"] == "offline-course-2"
+        assert completed_payload["manifestSha256"] == legacy_sha
 
         # Recording an observation on an incomplete legacy offline-course-2 task
         # rolls over into a fresh course-3 attempt.
@@ -265,12 +268,13 @@ def test_ledger_projection_strips_extra_glossary_fields_and_reads_v2_attempts(tm
             actor=actor.session,
             permission="write",
         )
+        incomplete_obs_op = str(uuid4())
         obs_incomplete = learning_ledger.record_observation(
             store,
             project_id,
             {
                 "projectId": project_id,
-                "operationId": str(uuid4()),
+                "operationId": incomplete_obs_op,
                 "taskId": "quality",
                 "observation": {"kind": "reading-opened", "readingId": "owa-cwa-and-tbox-abox"},
             },
@@ -287,6 +291,30 @@ def test_ledger_projection_strips_extra_glossary_fields_and_reads_v2_attempts(tm
             "SELECT course FROM app_learning WHERE attempt=?", (obs_incomplete["attemptId"],)
         ).fetchone()[0]
         assert new_quality_course == "offline-course-3"
+
+        # Idempotent replay of the same operationId returns the same rolled-over attempt
+        # and creates zero duplicate rows in app_learning.
+        quality_count_before = store._db.execute(
+            "SELECT COUNT(*) FROM app_learning WHERE task=?", ("quality",)
+        ).fetchone()[0]
+        assert quality_count_before == 2
+        obs_replay = learning_ledger.record_observation(
+            store,
+            project_id,
+            {
+                "projectId": project_id,
+                "operationId": incomplete_obs_op,
+                "taskId": "quality",
+                "observation": {"kind": "reading-opened", "readingId": "owa-cwa-and-tbox-abox"},
+            },
+            service,
+            {"hostClientId": actor.session},
+        )
+        assert obs_replay["attemptId"] == obs_incomplete["attemptId"]
+        quality_count_after = store._db.execute(
+            "SELECT COUNT(*) FROM app_learning WHERE task=?", ("quality",)
+        ).fetchone()[0]
+        assert quality_count_after == 2
 
         # Writing under course-3 auto-rolls into a fresh offline-course-3 attempt
         # while keeping the historical course-2 row intact and preserving the assistance floor
