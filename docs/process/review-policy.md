@@ -21,7 +21,7 @@ PR 等级取所有变更文件的最高等级。L0 内容应拆成独立 PR，�
 - 公共契约：`packages/contracts/**`
 - 引擎核心（存储、事务、快照/撤销、任务、失效、语义推理、SHACL、查询执行）：`packages/engine/src/**`
 - 打包与构建：`electron-builder.yml`、`electron.vite.config.ts`、`scripts/build-engine.mjs`
-- 门禁与证据校验：`.github/workflows/**`（完整 CI workflow）、`scripts/ci-quality-schedule.py`、`scripts/run-engine-tests.py`、`scripts/verify-*`、`scripts/i04_matrix_evidence.py`、`docs/source-manifest.json`
+- 门禁与证据校验：`.github/workflows/**`（完整 CI workflow）、`scripts/ci-quality-schedule.py`、`scripts/run-engine-tests.py`、`scripts/verify-*`、`scripts/release/**`、`scripts/run-w5-packaged-release-hygiene.py`、`scripts/check-design-harness.mjs`、`scripts/i04_matrix_evidence.py`、`docs/source-manifest.json`
 - 需求原文 `docs/prd/**`（同时需要用户授权）
 - 关键依赖（electron、electron-builder、typescript、vite、react 等）**大版本**变化；运行时依赖新增、移除或大版本变化；运行时依赖 spec 无法可靠解析（区间、浮动 tag、URL 等）时保守按 L2
 - Python 依赖与包配置清单（`pyproject.toml`、`packages/engine/pyproject.toml`）任何变化，保守按 L2

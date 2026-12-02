@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { OWL_LAB_ENGINE_BOUNDARY, microLabProgressStore } from './micro-lab-engine'
+import { DECISION_LOOP_ENGINE_BOUNDARY, microLabProgressStore } from './micro-lab-engine'
 
 type WritebackMode = 'sync' | 'async' | 'batch'
 
@@ -73,11 +73,9 @@ export function DecisionLoopLab({ inParallelCompare = false }: DecisionLoopLabPr
               className={inParallelCompare ? 'sandbox-secondary-btn' : 'sandbox-primary-btn'}
               data-testid="lab5-submit-eb01"
               onClick={() => {
-                setEventClicks((c) => {
-                  const next = c + 1
-                  if (next >= 2) microLabProgressStore.markLabCompleted('lab-05-decision-loop')
-                  return next
-                })
+                const next = eventClicks + 1
+                setEventClicks(next)
+                if (next >= 2) microLabProgressStore.markLabCompleted('lab-05-decision-loop')
               }}
             >
               提交事件 E-B01（已提交 {eventClicks} 次）
@@ -176,11 +174,13 @@ export function DecisionLoopLab({ inParallelCompare = false }: DecisionLoopLabPr
 
       <div
         className="lab-engine-boundary-banner"
-        data-testid="lab-engine-boundary-banner"
+        data-testid={
+          inParallelCompare ? 'lab5-engine-boundary-banner' : 'lab-engine-boundary-banner'
+        }
         role="note"
       >
         <strong>引擎边界声明：</strong>
-        {OWL_LAB_ENGINE_BOUNDARY}
+        {DECISION_LOOP_ENGINE_BOUNDARY}
       </div>
     </section>
   )

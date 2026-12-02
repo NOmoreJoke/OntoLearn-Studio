@@ -12,7 +12,7 @@ npm run verify:sources         # 涉及归档资料或 docs/source-manifest.json
 
 # Step 2: 聚焦单测 / 属性测试
 npx vitest run tests/unit/<target>.test.ts
-uv run --package ontlearn-engine pytest packages/engine/tests/<target>.py
+uv run --package ontolearn-engine pytest packages/engine/tests/<target>.py
 
 # Step 3: 真实 Electron E2E（与 MiniMax GUI 共享 Desktop Focus Mutex；Linux 用 xvfb-run -a）
 npm run test:e2e -- tests/e2e/<target>.spec.ts

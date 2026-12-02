@@ -1,4 +1,4 @@
-import { OWL_LAB_ENGINE_BOUNDARY, type OwlCharacteristicSpec } from './micro-lab-engine'
+import { type OwlCharacteristicSpec } from './micro-lab-engine'
 
 /** 10 OWL micro-experiments: 7 property characteristics + 3 groups / 4 core axioms (feature-spec §3). */
 export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
@@ -21,7 +21,8 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'b',
     antiIntuitionTrap:
       '不可对“直属汇报（directReports）”标传递性，否则下属的下属都会变成你的直属；另外在 OWL 2 DL 中传递属性禁止同时叠加基数约束（如 maxCount）。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote:
+      '生产引擎在 04 仅执行 RDFS 类/属性层级传递闭包与单阶段受控规则，不启用通用 owl:TransitiveProperty 多跳传递推理机。',
     initialEdges: [
       {
         id: 'trans-1',
@@ -62,7 +63,8 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'a',
     antiIntuitionTrap:
       '区分有向关系：例如“企业投资（investsIn）”或“关注（follows）”绝不能标对称性，否则被投公司也反过来控股母公司。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote:
+      '生产引擎不自动执行 owl:SymmetricProperty 双向闭包；业务需双向关系时建议显式建模或通过单阶段受控规则生成。',
     initialEdges: [
       {
         id: 'sym-1',
@@ -95,7 +97,8 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'b',
     antiIntuitionTrap:
       '非对称是“严禁任何双向且必然非自反”；日常业务中“偶尔不双向但允许互相喜欢/协作”的普通有向边不是非对称性（non-symmetric ≠ asymmetric）。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote:
+      '生产引擎不运行 OWL 不可满足性检查；如需拦截双向互指环路，可在 04 用 pySHACL 规则显式校验。',
     initialEdges: [
       {
         id: 'asym-1',
@@ -127,7 +130,7 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'a',
     antiIntuitionTrap:
       '全局自反会对整个知识库所有个体（甚至无关节点）派生自环边，导致图谱噪音暴涨；工程中往往需用局部自反或领域规则限定范围。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote: '生产引擎不自动为所有个体物化自环边，避免图谱膨胀与误导业务统计。',
     initialEdges: [
       {
         id: 'refl-1',
@@ -159,7 +162,8 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'b',
     antiIntuitionTrap:
       '黄金对比：非对称 ⇒ 必然非自反；但【对称 + 非自反】完全合法且高频（如“互为备机”、“配偶”、“同班同学”）。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote:
+      '生产引擎不启用 OWL 非自反冲突推理；防止“自己审批自己”等自环违规需在 04 借助 pySHACL 约束拦截。',
     initialEdges: [
       {
         id: 'irrefl-1',
@@ -192,7 +196,8 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'b',
     antiIntuitionTrap:
       '全课程最高频误区：OWL 函数性 ≠ 表单唯一报错！默认 OWA 下它认为“同一人只是有两个别名”，要拦截多值脏数据必须用 SHACL sh:maxCount 1 或显式声明 owl:differentFrom。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote:
+      '生产引擎不执行 owl:sameAs 自动实体合并；若要拦截“一单多会员”，请在 04 启用 pySHACL sh:maxCount 1（CWA 闭世界校验）。',
     initialEdges: [
       {
         id: 'func-1',
@@ -237,7 +242,8 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'a',
     antiIntuitionTrap:
       '在 OWL 2 DL 中，反函数性只能用于对象属性（ObjectProperty）；若工牌号是字符串字面量而非实体节点，需使用 owl:hasKey 或映射主键约束。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote:
+      '生产引擎不依手机号/唯一键自动归并个体；唯一标识与去重由 02 稳定 IRI 映射规则与 04 pySHACL 约束共同保障。',
     initialEdges: [
       {
         id: 'ifunc-1',
@@ -279,7 +285,8 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'a',
     antiIntuitionTrap:
       '解释了 03 本体查询中最常见的“反向路径查不到”困惑：关系是有向箭头，不声明逆属性就不会凭空生成反向三元组。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote:
+      '生产引擎不自动派生 owl:inverseOf 反向边；查询双向导航可在 03 SPARQL 中直接使用反向路径（^predicate）。',
     initialEdges: [
       {
         id: 'inv-1',
@@ -312,7 +319,8 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'a',
     antiIntuitionTrap:
       '初学者常以为“兄弟类天然互斥”，但在开放世界下类默认可重叠（例如一人既是会员又是员工），必须显式写 owl:disjointWith 才能查出互斥错误。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote:
+      '生产引擎不运行 owl:disjointWith DL 一致性推理；互斥类冲突检查在 04 通过 pySHACL 形态规则显式执行。',
     initialEdges: [
       {
         id: 'disj-1',
@@ -350,7 +358,8 @@ export const OWL_CHARACTERISTIC_SPECS: readonly OwlCharacteristicSpec[] = [
     correctOptionId: 'b',
     antiIntuitionTrap:
       '存在量词（someValuesFrom）在 OWA 下只做分类线索不做漏填拦截；全称量词（allValuesFrom）在显式挂载非法部件时会触发冲突，与 04 关 domain/range 一脉相承。',
-    engineBoundaryNote: OWL_LAB_ENGINE_BOUNDARY,
+    engineBoundaryNote:
+      '生产引擎不解析 OWL someValuesFrom / allValuesFrom 量词公理；必填存在性（sh:minCount）与值域限制（sh:class）统一由 04 pySHACL 闭世界校验承担。',
     initialEdges: [
       {
         id: 'quant-1',

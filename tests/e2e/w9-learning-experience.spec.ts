@@ -122,6 +122,9 @@ test('W9 learning experience: 4-stage portal, Lab 1-6 micro-labs, 04 primer/pill
     await expect(page.getByTestId('lab4-shacl-violation')).toBeVisible()
     await page.getByTestId('lab4-toggle-parallel-lab5').click()
     await expect(page.getByTestId('decision-loop-lab')).toBeVisible()
+    await expect(page.getByTestId('lab-engine-boundary-banner')).toHaveCount(1)
+    await expect(page.getByTestId('lab5-engine-boundary-banner')).toHaveCount(1)
+    await expect(page.getByTestId('lab5-engine-boundary-banner')).toContainText('受控本地沙盘推演')
     await expect(page.getByTestId('lab5-submit-eb01')).toHaveClass(/sandbox-secondary-btn/)
     await page.getByTestId('lab5-cascade-depth-4').click()
     await expect(page.getByTestId('lab5-circuit-breaker-status')).toContainText(
@@ -131,6 +134,7 @@ test('W9 learning experience: 4-stage portal, Lab 1-6 micro-labs, 04 primer/pill
 
     await page.getByTestId('concept-lab-tab-lab-06-agent-harness').click()
     await expect(page.getByTestId('agent-harness-lab')).toBeVisible()
+    await expect(page.getByTestId('lab-engine-boundary-banner')).toContainText('四层护栏模拟')
     await expect(page.getByTestId('lab6-payload')).toContainText('MC-001234')
     await page.getByTestId('lab6-step-run').click()
     await expect(page.getByTestId('lab6-layer-results')).toBeVisible()

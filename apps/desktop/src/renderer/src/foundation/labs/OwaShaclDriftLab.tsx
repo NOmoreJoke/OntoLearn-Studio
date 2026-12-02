@@ -99,11 +99,9 @@ export function OwaShaclDriftLab() {
               aria-pressed={enableShacl}
               disabled={!owaPredict}
               onClick={() => {
-                setEnableShacl((old) => {
-                  const next = !old
-                  if (next) microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
-                  return next
-                })
+                const next = !enableShacl
+                setEnableShacl(next)
+                if (next) microLabProgressStore.markLabCompleted('lab-04-owa-shacl-drift')
               }}
             >
               {enableShacl
