@@ -1,7 +1,10 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
+  AGENT_HARNESS_ENGINE_BOUNDARY,
+  DECISION_LOOP_ENGINE_BOUNDARY,
   OWL_COMPLETED_THRESHOLD,
+  OWL_LAB_ENGINE_BOUNDARY,
   computeSymmetricClosure,
   computeTransitiveClosure,
   detectAsymmetricConflicts,
@@ -137,10 +140,25 @@ describe('W9 micro-lab deterministic properties (fast-check)', () => {
     )
 
     const disjointSpec = OWL_CHARACTERISTIC_SPECS.find((s) => s.id === 'disjoint-with')!
+    const disjointBaseline = evaluateOwlMicroLab(disjointSpec, {
+      enabled: false,
+      extraDisjointClass: true,
+    })
+    expect(disjointBaseline.conflicts).toEqual([])
+    expect(disjointBaseline.traceLogs.join('\n')).toContain('未声明 owl:disjointWith')
     expect(
       evaluateOwlMicroLab(disjointSpec, { enabled: true, extraDisjointClass: true }).conflicts[0]
         ?.code,
     ).toBe('CONFLICT_DISJOINT_CLASS')
+
+    expect(DECISION_LOOP_ENGINE_BOUNDARY).not.toBe(OWL_LAB_ENGINE_BOUNDARY)
+    expect(AGENT_HARNESS_ENGINE_BOUNDARY).not.toBe(OWL_LAB_ENGINE_BOUNDARY)
+    const boundaryNotes = OWL_CHARACTERISTIC_SPECS.map((s) => s.engineBoundaryNote)
+    for (const note of boundaryNotes) {
+      expect(note.trim().length).toBeGreaterThan(0)
+      expect(note).not.toBe(OWL_LAB_ENGINE_BOUNDARY)
+    }
+    expect(new Set(boundaryNotes).size).toBe(OWL_CHARACTERISTIC_SPECS.length)
 
     const quantifierSpec = OWL_CHARACTERISTIC_SPECS.find((s) => s.id === 'some-all-values')!
     expect(

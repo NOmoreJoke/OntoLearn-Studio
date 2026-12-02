@@ -271,7 +271,6 @@ export function OwlSemanticsLab({ completedItems }: OwlSemanticsLabProps) {
                   disabled={!isRevealed}
                   onClick={() =>
                     updateOptions({
-                      enabled: true,
                       extraDisjointClass: !options.extraDisjointClass,
                     })
                   }

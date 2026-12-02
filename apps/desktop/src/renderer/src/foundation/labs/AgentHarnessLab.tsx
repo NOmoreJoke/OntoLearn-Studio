@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { OWL_LAB_ENGINE_BOUNDARY, microLabProgressStore } from './micro-lab-engine'
+import { AGENT_HARNESS_ENGINE_BOUNDARY, microLabProgressStore } from './micro-lab-engine'
 
 type HarnessSampleId = 'aviation-skip' | 'retail-refund' | 'order-override' | 'compliant-query'
 
@@ -230,7 +230,7 @@ export function AgentHarnessLab() {
         role="note"
       >
         <strong>引擎边界声明：</strong>
-        {OWL_LAB_ENGINE_BOUNDARY}
+        {AGENT_HARNESS_ENGINE_BOUNDARY}
       </div>
     </section>
   )

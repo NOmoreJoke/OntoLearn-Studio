@@ -69,6 +69,12 @@ export interface OwlLabOptions {
 export const OWL_LAB_ENGINE_BOUNDARY =
   '本实验为受控教学微推演，用于建立 OWL 语义直觉；本软件 01–04 生产项目引擎仅开启 RDFS 闭包 + 一阶段受控规则 + pySHACL，以确保工程可判定性与确定性。'
 
+export const DECISION_LOOP_ENGINE_BOUNDARY =
+  '本实验为前端隔离沙盘模拟，用于理解 Palantir 动作幂等、级联断路器与 Writeback 取舍；本软件 05–06 生产工作台仅执行受控本地沙盘推演，不向外部 ERP/CRM 直接执行无审计回写。'
+
+export const AGENT_HARNESS_ENGINE_BOUNDARY =
+  '本实验为前端四层护栏模拟（Concept → Rule → SOP → Skill）；本软件右侧 AI 助手与生产引擎严格遵循相同原则——模型只生成 Proposal 草稿，必须经白名单校验、Diff 预览与人工确认后才提交。'
+
 function edgeSignature(edge: Pick<MicroLabEdge, 'subjectId' | 'predicateId' | 'objectId'>): string {
   return `${edge.subjectId}|${edge.predicateId}|${edge.objectId}`
 }

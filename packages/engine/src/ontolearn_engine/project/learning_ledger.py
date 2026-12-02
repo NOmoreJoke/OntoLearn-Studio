@@ -765,7 +765,12 @@ def record_observation(store, project, params, service, origin):
             }
         records = _records(format3.application_state(store, internal))
         current = _current(records, task_id)
-        if current is None:
+        # Keep completed legacy attempts intact so observations do not clear prior
+        # completion; incomplete legacy attempts roll over to the active course.
+        if current is None or (
+            _needs_course_rollover(current, service)
+            and not current["payload"].get("operationComplete")
+        ):
             current = _auto_init(store, project, service, task_id, origin)
         payload = deepcopy(current["payload"])
         observations = payload["observations"]
