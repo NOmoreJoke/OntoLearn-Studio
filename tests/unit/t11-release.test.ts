@@ -1420,6 +1420,13 @@ describe('Stage 0 packaging configuration invariants (apps/desktop)', () => {
     expect(workflow).toContain('-c.mac.identity=-')
     expect(workflow).not.toContain('-c.mac.identity=null')
   })
+  it('unsets empty CI code-signing secret env vars before community electron-builder runs', () => {
+    const workflow = readFileSync('.github/workflows/release.yml', 'utf8')
+    expect(workflow).toContain(
+      'unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID',
+    )
+    expect(workflow).toContain('unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD')
+  })
 })
 
 describe('T10 to t11-comparison-v3 projection mapping (project-t10-comparison.py)', () => {

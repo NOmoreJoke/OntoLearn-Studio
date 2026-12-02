@@ -47,6 +47,7 @@ jobs:
           if [ -n "${CSC_LINK:-}" ]; then
             npm run package:release:mac
           else
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
             npx --workspace @ontolearn/desktop electron-builder --mac dmg --arm64 --publish never \
               -c.forceCodeSigning=false -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false
           fi
@@ -99,6 +100,7 @@ jobs:
           if [ -n "${WIN_CSC_LINK:-}" ]; then
             npm run package:release:win
           else
+            unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
             npx --workspace @ontolearn/desktop electron-builder --win nsis --x64 --publish never \
               -c.forceCodeSigning=false -c.win.signExecutable=false
           fi
