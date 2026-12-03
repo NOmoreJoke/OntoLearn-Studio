@@ -512,6 +512,51 @@ describe('W10 StudyChatService unit and loopback integration tests', () => {
     expect(badSave.ok).toBe(false)
     expect(failSaveSvc.configSnapshot().hasApiKey).toBe(false)
     failSaveSvc.close()
+
+    // Concurrent saveKey followed mid-flight (during writeMetaFile I/O) by clearKey must NEVER resurrect key in memory or disk
+    const raceDir = await makeTempDir()
+    const raceSvc = await StudyChatService.open({
+      storageDir: raceDir,
+      endpoint: 'https://api.deepseek.com/chat/completions',
+      encryption: createTestSafeStorageAdapter(),
+    })
+    await raceSvc.saveKey({ apiKey: 'sk-initial-before-race' })
+
+    const origRename = fs.rename.bind(fs)
+    const midFlight: { promise: ReturnType<typeof raceSvc.clearKey> | null } = { promise: null }
+    let interceptNextRename = true
+    const renameSpy = async (
+      oldPath: Parameters<typeof fs.rename>[0],
+      newPath: Parameters<typeof fs.rename>[1],
+    ) => {
+      if (interceptNextRename) {
+        interceptNextRename = false
+        midFlight.promise = raceSvc.clearKey()
+      }
+      return origRename(oldPath, newPath)
+    }
+    const fsWithMutableRename = fs as { rename: typeof fs.rename }
+    fsWithMutableRename.rename = renameSpy as typeof fs.rename
+    try {
+      const saveRes = await raceSvc.saveKey({ apiKey: secret })
+      expect(midFlight.promise).not.toBeNull()
+      if (!midFlight.promise) throw new Error('expected midFlight.promise')
+      const clearRes = await midFlight.promise
+      expect(saveRes.ok).toBe(false)
+      expect(clearRes.ok).toBe(true)
+      if (clearRes.ok) {
+        expect(clearRes.data.hasApiKey).toBe(false)
+      }
+      expect(raceSvc.configSnapshot().hasApiKey).toBe(false)
+      const diskAfterRace = JSON.parse(
+        await fs.readFile(path.join(raceDir, 'meta.json'), 'utf8'),
+      ) as { ciphertextBase64: string | null }
+      expect(diskAfterRace.ciphertextBase64).toBeNull()
+    } finally {
+      fsWithMutableRename.rename = origRename
+    }
+    raceSvc.close()
+
     service.close()
   })
 })

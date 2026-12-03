@@ -241,6 +241,9 @@ export class StudyChatService {
           defaultModel: nextModel,
           ciphertextBase64: nextCiphertext,
         })
+        if (this.closed || this.credentialEpoch !== requestEpoch) {
+          throw new Error('SUPERSEDED')
+        }
         this.ciphertextBase64 = nextCiphertext
         this.defaultModel = nextModel
         this.lastTestStatus = 'not-tested'
@@ -248,28 +251,40 @@ export class StudyChatService {
         this.lastErrorCode = null
       })
       return ok(this.configSnapshot())
-    } catch {
+    } catch (error) {
+      if ((error as Error)?.message === 'SUPERSEDED') {
+        return fail('CANCELLED')
+      }
       return fail('CREDENTIAL_UNAVAILABLE')
     }
   }
 
   async setModel(args: StudyChatSetModelArgs): Promise<BridgeResult<StudyChatConfigDTO>> {
     if (this.closed) return fail('PROVIDER_UNAVAILABLE')
+    const requestEpoch = this.credentialEpoch
     try {
       await this.enqueueMetaOp(async () => {
         if (this.closed) throw new Error('CLOSED')
+        const ciphertextSnapshot =
+          this.credentialEpoch === requestEpoch ? this.ciphertextBase64 : null
         await this.writeMetaFile({
           format: 1,
           defaultModel: args.defaultModel,
-          ciphertextBase64: this.ciphertextBase64,
+          ciphertextBase64: ciphertextSnapshot,
         })
+        if (this.closed || this.credentialEpoch !== requestEpoch) {
+          throw new Error('SUPERSEDED')
+        }
         this.defaultModel = args.defaultModel
         this.lastTestStatus = 'not-tested'
         this.lastLatencyMs = null
         this.lastErrorCode = null
       })
       return ok(this.configSnapshot())
-    } catch {
+    } catch (error) {
+      if ((error as Error)?.message === 'SUPERSEDED') {
+        return fail('CANCELLED')
+      }
       return fail('CREDENTIAL_UNAVAILABLE')
     }
   }
@@ -291,6 +306,10 @@ export class StudyChatService {
 
     try {
       await this.enqueueMetaOp(async () => {
+        this.ciphertextBase64 = null
+        this.lastTestStatus = 'not-tested'
+        this.lastLatencyMs = null
+        this.lastErrorCode = null
         if (!hadStoredKey && !(await fileExists(this.metaPath))) {
           return
         }
