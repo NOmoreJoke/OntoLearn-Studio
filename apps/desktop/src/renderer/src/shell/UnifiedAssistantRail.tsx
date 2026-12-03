@@ -2,11 +2,13 @@ import type { AgentDraftPlanDTO, AgentMode } from '@ontolearn/contracts'
 import type { AgentContextSnapshot } from '../agent/agent-context-store'
 import type { AgentAction } from '../agent/context-actions'
 import { AgentPanel } from '../agent/agent-panel'
+import type { StudyChatController } from '../hooks/useStudyChat'
 import type { QueryDraftDTO } from '../query/api002-source-types'
 import type { LearningFixtureTaskId } from '../learning/content'
 import type { LearningController } from '../learning/learning-controller'
 import type { ConceptLabId } from '../learning/purple-book/four-quadrants'
 import { MentorPanel } from '../learning/MentorPanel'
+import { StudyChatPanel } from '../study-chat/StudyChatPanel'
 
 export type AssistantRailTab = 'mentor' | 'agent'
 
@@ -43,6 +45,9 @@ export type UnifiedAssistantRailProps = {
   onDraftPlan(plan: AgentDraftPlanDTO): void
   onLocalAction(action: AgentAction): void | Promise<void>
   onOpenConceptLab?(labId: ConceptLabId): void
+  studyChat?: StudyChatController
+  publicTopicTitle?: string
+  onOpenSettings?(): void
 }
 
 export function UnifiedAssistantRail({
@@ -73,6 +78,9 @@ export function UnifiedAssistantRail({
   onDraftPlan,
   onLocalAction,
   onOpenConceptLab,
+  studyChat,
+  publicTopicTitle = '本地本体学习工作台',
+  onOpenSettings,
 }: UnifiedAssistantRailProps) {
   return (
     <aside
@@ -142,6 +150,13 @@ export function UnifiedAssistantRail({
           aria-labelledby="rail-tab-agent"
           hidden={!open || (Boolean(learningCtl) && activeTab !== 'agent')}
         >
+          {studyChat && onOpenSettings && (
+            <StudyChatPanel
+              controller={studyChat}
+              publicTopicTitle={publicTopicTitle}
+              onOpenSettings={onOpenSettings}
+            />
+          )}
           <section
             className="w9-agent-harness-bar"
             data-testid="agent-harness-rail-bar"

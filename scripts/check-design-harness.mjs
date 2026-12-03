@@ -9,6 +9,7 @@ const SHELL_PREFIX = `${RENDERER_SRC}/shell/`
 const FOUNDATION_PREFIX = `${RENDERER_SRC}/foundation/`
 const FOUNDATION_LABS_PREFIX = `${RENDERER_SRC}/foundation/labs/`
 const PURPLE_BOOK_PREFIX = `${RENDERER_SRC}/learning/purple-book/`
+const STUDY_CHAT_PREFIX = `${RENDERER_SRC}/study-chat/`
 const ONTOLOGY_PAGE_FILE = `${RENDERER_SRC}/ontology/OntologyMainlinePage.tsx`
 const READABLE_DIFF_FILE = `${RENDERER_SRC}/ontology/ReadableBusinessDiff.tsx`
 
@@ -29,6 +30,7 @@ const SHELL_EFFECT_OR_TIMER_RE =
 const FOUNDATION_TIMER_RE =
   /\b(setTimeout|setInterval|requestAnimationFrame|requestIdleCallback)\s*\(/g
 const TS_SUPPRESS_RE = /@ts-(?:ignore|nocheck)\b/g
+const RAW_HTML_SINK_RE = /dangerouslySetInnerHTML/g
 const RAW_ONTOLOGY_DIFF_PRE_RE = /<pre>\s*\{JSON\.stringify\(state\.prepared\.rows/g
 
 function normalizeRepoPath(inputPath) {
@@ -181,6 +183,36 @@ export function inspectFile(relPath, content) {
         'purple-book-no-ts-suppress',
         (directive) =>
           `TypeScript suppression "${directive}" is forbidden inside learning/purple-book/`,
+      ),
+    )
+  }
+
+  if (
+    normalized.startsWith(STUDY_CHAT_PREFIX) &&
+    (normalized.endsWith('.ts') || normalized.endsWith('.tsx'))
+  ) {
+    violations.push(
+      ...collectLineMatches(
+        content,
+        SHELL_EFFECT_OR_TIMER_RE,
+        'study-chat-no-effect-or-timer',
+        (name) => `Imperative hook/timer "${name}()" is forbidden inside study-chat/`,
+      ),
+    )
+    violations.push(
+      ...collectLineMatches(
+        content,
+        TS_SUPPRESS_RE,
+        'study-chat-no-ts-suppress',
+        (directive) => `TypeScript suppression "${directive}" is forbidden inside study-chat/`,
+      ),
+    )
+    violations.push(
+      ...collectLineMatches(
+        content,
+        RAW_HTML_SINK_RE,
+        'study-chat-no-raw-html',
+        () => 'dangerouslySetInnerHTML is forbidden inside study-chat/',
       ),
     )
   }
