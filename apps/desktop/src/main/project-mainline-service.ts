@@ -1,16 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { setTimeout as delay } from 'node:timers/promises'
+import { z } from 'zod'
 import {
   ontologyTurtleImportCheckArgsSchema,
   type BehaviorRunArgs,
   type BehaviorRunReplyDTO,
   type MappingSourceSelectResultDTO,
   type PackageExportResultDTO,
+  type HtmlReportPrepareResultDTO,
   type HtmlReportExportResultDTO,
+  type MarkdownReportExportArgs,
+  type MarkdownReportExportResultDTO,
   type TransferPickerPurpose,
   type TransferPickerResultDTO,
+  type TransferPublicationReceiptDTO,
   type RunBeforeCommitArgs,
   type RunBeforeCommitResultDTO,
   safeError,
@@ -75,6 +80,7 @@ import {
   type PickerResult,
   type SelectionBinding,
 } from './project-transfer/host-selections'
+import { PreparedMarkdownReportFile } from './project-transfer/prepared-report-file'
 import type { TaskService, TaskRecoveryContext, TaskRecoveryRequest } from './task-service'
 
 type RecordValue = Record<string, unknown>
@@ -340,7 +346,15 @@ type MainlineOptions = {
   stagingRoot?: string
   pickMappingSource?: () => Promise<PickerResult>
   pickTransferFile?: (purpose: TransferPickerPurpose) => Promise<PickerResult>
+  pickMarkdownReportFile?: () => Promise<PickerResult>
 }
+
+const markdownReportExportArgsSchema = z
+  .object({
+    baseRevision: z.number().int().nonnegative().safe(),
+    operationId: z.string().min(1).max(160),
+  })
+  .strict()
 type Wave4RequestOptions = {
   signal?: AbortSignal
   reuseMappingOptions?: boolean
@@ -1099,6 +1113,75 @@ export class ProjectMainlineService implements MainlineProjectBridge {
     args: Parameters<MainlineProjectBridge['exportProjectHtmlReport']>[0],
   ): ReturnType<MainlineProjectBridge['exportProjectHtmlReport']> {
     return this.#wave4Request('project.transfer.report.export', args)
+  }
+  exportProjectMarkdownReport(
+    args: MarkdownReportExportArgs,
+  ): Promise<BridgeResult<MarkdownReportExportResultDTO>> {
+    return this.#run(async () => {
+      const parsed = markdownReportExportArgsSchema.safeParse(args)
+      if (!parsed.success) throw invalid()
+      const { current, client, guard, binding } = this.#wave4Context()
+      const prepareParams = {
+        projectId: binding.projectId,
+        baseRevision: parsed.data.baseRevision,
+      }
+      this.#validateSelectedParams('project.transfer.report.prepare', prepareParams, current)
+      const prepared = await this.#checkedSelectedCall<HtmlReportPrepareResultDTO>(
+        client,
+        'project.transfer.report.prepare',
+        prepareParams,
+        guard,
+      )
+      if (
+        prepared.projectId !== binding.projectId ||
+        prepared.report.projectId !== binding.projectId ||
+        prepared.baseRevision !== parsed.data.baseRevision ||
+        prepared.report.projectRevision !== parsed.data.baseRevision
+      ) {
+        throw invalid()
+      }
+      const file = new PreparedMarkdownReportFile(prepared.report)
+      const pickDestination = async () => {
+        if (!guard() || !this.options.pickMarkdownReportFile) return null
+        const picked = await this.options.pickMarkdownReportFile()
+        if ('canceled' in picked || !picked.filePath) return null
+        return { directory: dirname(picked.filePath), filename: basename(picked.filePath) }
+      }
+      const rawReceipt = await file.save(pickDestination, { canPublish: guard })
+      let publication: TransferPublicationReceiptDTO
+      if (rawReceipt.state === 'failed') {
+        const code: Extract<TransferPublicationReceiptDTO, { state: 'failed' }>['code'] =
+          rawReceipt.code === 'REPORT_DESTINATION_INVALID'
+            ? 'destination-invalid'
+            : rawReceipt.code === 'REPORT_TARGET_EXISTS'
+              ? 'target-exists'
+              : rawReceipt.code === 'REPORT_EXPORT_BUSY'
+                ? 'busy'
+                : rawReceipt.code === 'REPORT_CLEANUP_PENDING'
+                  ? 'cleanup-pending'
+                  : 'write-failed'
+        publication = { state: 'failed', code, cleanup: rawReceipt.cleanup }
+      } else {
+        publication = rawReceipt
+      }
+      const response: MarkdownReportExportResultDTO = {
+        projectId: binding.projectId,
+        baseRevision: parsed.data.baseRevision,
+        operationId: parsed.data.operationId,
+        format: 'markdown',
+        credentialScan: prepared.credentialScan,
+        publication,
+      }
+      if (!guard()) throw denied()
+      const budget = this.supervisor.queryReadBudget(current.owner)
+      const finish = budget.beginConsumerRequest()
+      try {
+        budget.handoff(response)
+        return response
+      } finally {
+        finish()
+      }
+    })
   }
   selectTransferFile(
     args: Parameters<MainlineProjectBridge['selectTransferFile']>[0],

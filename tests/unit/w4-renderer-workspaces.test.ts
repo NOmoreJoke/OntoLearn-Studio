@@ -9,6 +9,7 @@ import type {
   HtmlReportPrepareResultDTO,
   JobView,
   MainlineProjectReadDTO,
+  MarkdownReportBridge,
   MappingBridge,
   MappingDraft,
   MappingPreviewResultDTO,
@@ -829,7 +830,24 @@ describe('W4 connected transfer workspace', () => {
           },
         }),
       ),
-    } satisfies TransferBridge
+      exportProjectMarkdownReport: vi.fn<MarkdownReportBridge['exportProjectMarkdownReport']>(
+        async (args) =>
+          ok({
+            ...args,
+            projectId,
+            credentialScan: report.credentialScan,
+            format: 'markdown',
+            publication: {
+              state: 'published',
+              cleanup: 'complete',
+              durability: 'confirmed',
+              sha256: inputSnapshotId,
+              byteLength: 18,
+              postPublicationError: false,
+            },
+          }),
+      ),
+    } satisfies TransferBridge & MarkdownReportBridge
   }
   it('checks scope and manifest before writes, blocks an unconfirmed retry and uses the checked package and report references', async () => {
     const bridge = transferBridge()

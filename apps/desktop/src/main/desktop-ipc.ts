@@ -143,6 +143,7 @@ export function registerDesktopIpc({
     'project:transfer-package-import': true,
     'project:transfer-report-prepare': true,
     'project:transfer-report-export': true,
+    'project:exportMarkdownReport': true,
     'project:transfer-select': true,
   } as const satisfies Partial<Record<DesktopIpcChannel, boolean>>
   const handlers: Omit<DesktopIpcHandlers, keyof AgentIpcMap | keyof StudyChatIpcMap> = {
@@ -196,6 +197,8 @@ export function registerDesktopIpc({
       projects?.prepareProjectHtmlReport(args) ?? Promise.resolve(permission()),
     'project:transfer-report-export': (args) =>
       projects?.exportProjectHtmlReport(args) ?? Promise.resolve(permission()),
+    'project:exportMarkdownReport': (args) =>
+      projects?.exportProjectMarkdownReport(args) ?? Promise.resolve(permission()),
     'project:transfer-select': (args) =>
       projects?.selectTransferFile(args) ?? Promise.resolve(permission()),
     'project:ontology-export': () =>
@@ -502,6 +505,7 @@ export function registerDesktopIpc({
   register('project:transfer-package-import', handlers['project:transfer-package-import'])
   register('project:transfer-report-prepare', handlers['project:transfer-report-prepare'])
   register('project:transfer-report-export', handlers['project:transfer-report-export'])
+  register('project:exportMarkdownReport', handlers['project:exportMarkdownReport'])
   register('project:transfer-select', handlers['project:transfer-select'])
   register('project:ontology-export', handlers['project:ontology-export'])
   register('project:ontology-import-check', handlers['project:ontology-import-check'])

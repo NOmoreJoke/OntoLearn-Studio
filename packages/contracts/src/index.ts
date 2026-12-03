@@ -29,8 +29,9 @@ import type { BehaviorBridge } from './behavior'
 export * from './behavior'
 import type { ScenarioBridge } from './scenario'
 export * from './scenario'
-import type { TransferBridge } from './transfer'
+import type { MarkdownReportBridge, TransferBridge } from './transfer'
 export * from './transfer'
+export * from './markdown-report'
 
 export const PROTOCOL_VERSION = 2 as const
 // Private preload delivery protocol. These are never exposed on DesktopBridge
@@ -528,6 +529,7 @@ export type DesktopIpcMap = AgentIpcMap &
     'project:transfer-package-import': ProjectBridgeIpc<'importProjectPackage'>
     'project:transfer-report-prepare': ProjectBridgeIpc<'prepareProjectHtmlReport'>
     'project:transfer-report-export': ProjectBridgeIpc<'exportProjectHtmlReport'>
+    'project:exportMarkdownReport': ProjectBridgeIpc<'exportProjectMarkdownReport'>
     'project:transfer-select': ProjectBridgeIpc<'selectTransferFile'>
     'project:ontology-export': {
       args: []
@@ -1269,7 +1271,8 @@ export interface MainlineProjectBridge
     MappingBridge,
     BehaviorBridge,
     ScenarioBridge,
-    TransferBridge {
+    TransferBridge,
+    MarkdownReportBridge {
   exportProjectOntology(
     args: Record<string, never>,
   ): Promise<BridgeResult<OntologyTurtleExportResultDTO>>

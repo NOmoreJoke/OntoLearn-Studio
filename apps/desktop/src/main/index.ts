@@ -529,7 +529,13 @@ void app.whenReady().then(async () => {
     .array(
       z
         .object({
-          purpose: z.enum(['mapping-source', 'package-export', 'package-import', 'report-html']),
+          purpose: z.enum([
+            'mapping-source',
+            'package-export',
+            'package-import',
+            'report-html',
+            'report-markdown',
+          ]),
           filePath: z.string().max(4096).refine(isAbsolute).nullable(),
         })
         .strict(),
@@ -601,6 +607,20 @@ void app.whenReady().then(async () => {
           ...options,
           title: purpose === 'report-html' ? '保存 HTML 报告' : '导出项目包',
           defaultPath: purpose === 'report-html' ? '报告.html' : '项目.ontolearn.zip',
+        }
+        const result = window
+          ? await dialog.showSaveDialog(window, save)
+          : await dialog.showSaveDialog(save)
+        return result.canceled || !result.filePath
+          ? { canceled: true }
+          : { filePath: result.filePath }
+      },
+      pickMarkdownReportFile: async () => {
+        if (pickerQueue) return pickForE2e('report-markdown')
+        const save: Electron.SaveDialogOptions = {
+          title: '保存 Markdown 报告',
+          defaultPath: '学习报告.md',
+          filters: [{ name: 'Markdown 报告', extensions: ['md'] }],
         }
         const result = window
           ? await dialog.showSaveDialog(window, save)

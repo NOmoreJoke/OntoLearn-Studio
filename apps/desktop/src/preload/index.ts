@@ -76,6 +76,7 @@ const bridge: DesktopBridge = {
   importProjectPackage: (args) => receiveMainline('project:transfer-package-import', args),
   prepareProjectHtmlReport: (args) => receiveMainline('project:transfer-report-prepare', args),
   exportProjectHtmlReport: (args) => receiveMainline('project:transfer-report-export', args),
+  exportProjectMarkdownReport: (args) => receiveMainline('project:exportMarkdownReport', args),
   selectTransferFile: (args) => receiveMainline('project:transfer-select', args),
   listProjectCheckpoints: (args) => receiveMainline('project:checkpoint-list', args),
   createProjectCheckpoint: (args) => receiveMainline('project:checkpoint-create', args),
