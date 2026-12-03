@@ -39,7 +39,9 @@ import {
   TransferWorkspace,
 } from '../../apps/desktop/src/renderer/src/transfer/TransferWorkspace'
 import { LibraryLocationPanel } from '../../apps/desktop/src/renderer/src/project/LibraryLocationPanel'
+import { PortalViews } from '../../apps/desktop/src/renderer/src/shell/PortalViews'
 import { SidebarNav } from '../../apps/desktop/src/renderer/src/shell/SidebarNav'
+import { WorkspaceViewport } from '../../apps/desktop/src/renderer/src/shell/WorkspaceViewport'
 import fixtures from '../../packages/contracts/v2/fixtures.json'
 
 // Run actual component bodies and event callbacks without a browser or desktop focus.
@@ -68,6 +70,12 @@ function tree(value: unknown): Element[] {
     value,
     ...(value.type === SidebarNav
       ? tree(SidebarNav(value.props as Parameters<typeof SidebarNav>[0]))
+      : []),
+    ...(value.type === PortalViews
+      ? tree(PortalViews(value.props as Parameters<typeof PortalViews>[0]))
+      : []),
+    ...(value.type === WorkspaceViewport
+      ? tree(WorkspaceViewport(value.props as Parameters<typeof WorkspaceViewport>[0]))
       : []),
     ...tree(value.props.children),
     ...tree(value.props.connected),

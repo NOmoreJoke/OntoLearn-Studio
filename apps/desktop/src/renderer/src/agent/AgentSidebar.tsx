@@ -306,7 +306,11 @@ export function AgentSidebar(props: AgentSidebarProps) {
     try {
       await operation()
     } catch {
-      if (owns()) updateInteraction({ localError: true })
+      if (owns()) {
+        setInteractions((previous) =>
+          updateSidebarInteraction(previous, myKey, { localError: true }),
+        )
+      }
     } finally {
       if (runTokens.current.get(myKey) === token) {
         inFlight.current.delete(myKey)

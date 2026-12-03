@@ -22,6 +22,7 @@ export type UnifiedAssistantRailProps = {
   projectRevision: number
   inputSnapshotId: string
   learningCtl?: LearningController
+  learningReady?: boolean
   learningDisabled: boolean
   currentDomainSnapshotId?: string
   onOpenOntologyRepair(): void
@@ -60,6 +61,7 @@ export function UnifiedAssistantRail({
   projectRevision,
   inputSnapshotId,
   learningCtl,
+  learningReady = true,
   learningDisabled,
   currentDomainSnapshotId,
   onOpenOntologyRepair,
@@ -192,7 +194,7 @@ export function UnifiedAssistantRail({
               module={agentContext.module}
               mode={agentContext.mode}
               selectedObjectIds={agentContext.selectedObjectIds}
-              localActions={learningCtl ? ['hint', 'check', 'demonstrate'] : []}
+              localActions={learningCtl && learningReady ? ['hint', 'check', 'demonstrate'] : []}
               modelSyncVersion={modelSyncVersion}
               onModeChange={onModeChange}
               onQueryDraft={onQueryDraft}
