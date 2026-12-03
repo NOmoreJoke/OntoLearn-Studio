@@ -2122,7 +2122,7 @@ export function App() {
         )}
 
         {primaryView === 'settings' && (
-          <div className="portal-view" data-testid="portal-settings-view">
+          <div id="model-settings" className="portal-view" data-testid="portal-settings-view">
             <header className="portal-topbar">
               <div className="portal-topbar-left">
                 <button
@@ -2149,12 +2149,20 @@ export function App() {
               </div>
             </header>
             <DeepSeekConfigCard controller={studyChat} />
-            <ModelPanel
-              key={activeProjectId ?? 'no-project'}
-              jobs={tasks?.jobs ?? []}
-              projectId={activeProjectId ?? null}
-              onAgentModelChanged={() => setModelSyncVersion((value) => value + 1)}
-            />
+            <details
+              className="legacy-compat-disclosure"
+              data-testid="legacy-model-panel-disclosure"
+            >
+              <summary className="legacy-compat-summary" data-testid="legacy-model-panel-summary">
+                兼容开发/离线网关设置（W3b 历史兼容 · 默认折叠）
+              </summary>
+              <ModelPanel
+                key={activeProjectId ?? 'no-project'}
+                jobs={tasks?.jobs ?? []}
+                projectId={activeProjectId ?? null}
+                onAgentModelChanged={() => setModelSyncVersion((value) => value + 1)}
+              />
+            </details>
           </div>
         )}
 

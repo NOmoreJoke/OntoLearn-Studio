@@ -64,6 +64,7 @@ test('W6 grouped navigation, collapsible assistant rail, center width release, a
     // 4. Switching right rail tab to AI Assistant preserves center workspace width.
     await page.getByTestId('rail-tab-agent').click()
     await expect(page.getByTestId('rail-tab-agent')).toHaveAttribute('aria-selected', 'true')
+    await page.getByTestId('legacy-agent-panel-summary').click()
     await expect(page.getByTestId('agent-sidebar')).toBeVisible()
     const mainBoxAgent = await page.locator('.workspace-freeze').boundingBox()
     expect(mainBoxAgent).not.toBeNull()

@@ -11,7 +11,7 @@ function isSafeHttpsLink(raw: string): boolean {
 
 function renderInline(text: string, onOpenLink?: (url: string) => void): ReactNode[] {
   const nodes: ReactNode[] = []
-  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((https?:\/\/[^)\s]+)\))/g
+  const pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(([^)\s]+)\))/g
   let lastIndex = 0
   let match: RegExpExecArray | null = pattern.exec(text)
   let tokenIndex = 0
@@ -104,13 +104,29 @@ export function SafeMarkdownText({
       continue
     }
 
-    if (/^#{1,3}\s+/.test(line.trim())) {
-      const heading = line.trim().replace(/^#{1,3}\s+/, '')
-      blocks.push(
-        <p key={`h-${idx}`} className="study-chat-heading">
-          {renderInline(heading, onOpenLink)}
-        </p>,
-      )
+    const headingMatch = /^(#{1,3})\s+(.+)$/.exec(line.trim())
+    if (headingMatch) {
+      const level = headingMatch[1]?.length ?? 1
+      const heading = headingMatch[2] ?? ''
+      if (level === 1) {
+        blocks.push(
+          <h3 key={`h-${idx}`} className="study-chat-heading">
+            {renderInline(heading, onOpenLink)}
+          </h3>,
+        )
+      } else if (level === 2) {
+        blocks.push(
+          <h4 key={`h-${idx}`} className="study-chat-heading">
+            {renderInline(heading, onOpenLink)}
+          </h4>,
+        )
+      } else {
+        blocks.push(
+          <h5 key={`h-${idx}`} className="study-chat-heading">
+            {renderInline(heading, onOpenLink)}
+          </h5>,
+        )
+      }
       idx += 1
       continue
     }

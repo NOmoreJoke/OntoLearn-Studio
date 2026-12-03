@@ -511,7 +511,39 @@
 .study-chat-input:focus-visible,
 .deepseek-field input:focus-visible,
 .study-chat-inline-link:focus-visible,
-.study-chat-citation-link:focus-visible {
+.study-chat-citation-link:focus-visible,
+.legacy-compat-summary:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+.study-chat-loading {
+  border-style: dashed;
+  color: var(--ink-secondary);
+}
+
+.deepseek-guide-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.legacy-compat-disclosure {
+  margin-top: 12px;
+  border: 1px dashed var(--hair-border);
+  border-radius: var(--radius-md);
+  background: var(--paper-subtle);
+  padding: 8px 12px;
+}
+
+.legacy-compat-summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  list-style-position: inside;
+}
+
+.legacy-compat-disclosure[open] > .legacy-compat-summary {
+  margin-bottom: 10px;
 }

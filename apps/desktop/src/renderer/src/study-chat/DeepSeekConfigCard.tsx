@@ -2,19 +2,22 @@ import { useState } from 'react'
 import type { StudyChatController } from '../hooks/useStudyChat'
 import './study-chat.css'
 
+const DEEPSEEK_PLATFORM_URL = 'https://platform.deepseek.com'
+
 const TEST_ERROR_HINTS: Record<string, string> = {
   API_KEY_MISSING: '请先输入并保存 DeepSeek API Key。',
-  CREDENTIAL_UNAVAILABLE: '系统钥匙串加密不可用，无法保存密钥。',
+  CREDENTIAL_UNAVAILABLE: '系统钥匙串加密不可用，无法保存或清除密钥。',
   AUTH_FAILED: 'API Key 无效或已过期（401/403）。',
   INSUFFICIENT_BALANCE: 'DeepSeek 账户余额不足（402）。',
   RATE_LIMITED: '请求频次受限（429），请稍后重试。',
   TIMED_OUT: '连接 DeepSeek 超时，请检查网络环境。',
+  BUSY: '当前已有连接测试正在进行，请稍候。',
   PROVIDER_UNAVAILABLE: '无法连通 DeepSeek 官方端点。',
 }
 
 export function DeepSeekConfigCard({ controller }: { controller: StudyChatController }) {
   const [apiKeyInput, setApiKeyInput] = useState('')
-  const { state, configBusy, lastTurnError } = controller
+  const { state, configBusy, configError } = controller
   const { config } = state
 
   async function handleSaveAndTest() {
@@ -27,6 +30,15 @@ export function DeepSeekConfigCard({ controller }: { controller: StudyChatContro
     await controller.testConnection()
   }
 
+  const effectiveErrorCode =
+    configError ?? (config.lastTestStatus === 'failed' ? config.lastErrorCode : null)
+  const bannerStateClass =
+    configError || config.lastTestStatus === 'failed'
+      ? 'failed'
+      : config.lastTestStatus === 'ok'
+        ? 'ok'
+        : 'not-tested'
+
   return (
     <section
       className="deepseek-config-section"
@@ -35,7 +47,7 @@ export function DeepSeekConfigCard({ controller }: { controller: StudyChatContro
     >
       <div className="deepseek-config-head">
         <div>
-          <h2 id="deepseek-config-title">DeepSeek 协同学习接入（唯一外部模型）</h2>
+          <h2 id="deepseek-config-title">DeepSeek 协同学习接入</h2>
           <p className="deepseek-config-subtitle">
             本地课程与微实验室默认离线可用；填入单个 DeepSeek API Key
             即可开启右侧协同问答与官方联网查询。
@@ -70,6 +82,17 @@ export function DeepSeekConfigCard({ controller }: { controller: StudyChatContro
             经系统钥匙串（OS safeStorage）加密保存在本机，绝不写入项目库、日志或导出报告。
           </small>
         </label>
+
+        <div className="deepseek-guide-row">
+          <button
+            type="button"
+            className="study-chat-inline-link"
+            data-testid="deepseek-platform-link"
+            onClick={() => void controller.openCitation(DEEPSEEK_PLATFORM_URL)}
+          >
+            前往 DeepSeek 开放平台申请 API Key（platform.deepseek.com）↗
+          </button>
+        </div>
 
         <div className="deepseek-model-row">
           <span>默认对话模型</span>
@@ -111,7 +134,11 @@ export function DeepSeekConfigCard({ controller }: { controller: StudyChatContro
             disabled={configBusy || (apiKeyInput.trim().length === 0 && !config.hasApiKey)}
             onClick={() => void handleSaveAndTest()}
           >
-            {configBusy ? '正在测试连接…' : apiKeyInput.trim() ? '保存并测试连接' : '测试连接'}
+            {configBusy
+              ? '正在验证 DeepSeek 接口…'
+              : apiKeyInput.trim()
+                ? '保存并测试连接'
+                : '测试连接'}
           </button>
           <button
             type="button"
@@ -128,19 +155,18 @@ export function DeepSeekConfigCard({ controller }: { controller: StudyChatContro
         </div>
 
         <div
-          className={`deepseek-status-banner deepseek-status-${config.lastTestStatus}`}
+          className={`deepseek-status-banner deepseek-status-${bannerStateClass}`}
           role="status"
           data-testid="deepseek-test-status"
         >
-          {config.lastTestStatus === 'ok' ? (
+          {effectiveErrorCode ? (
+            <span>
+              {TEST_ERROR_HINTS[effectiveErrorCode] ?? `连接测试未通过（${effectiveErrorCode}）。`}
+            </span>
+          ) : config.lastTestStatus === 'ok' ? (
             <span>
               ✓ 连通测试通过 · {config.defaultModel} 可用 · 延迟 {config.lastLatencyMs ?? 0}ms ·
               本会话累计 {config.sessionTokens} tokens
-            </span>
-          ) : config.lastTestStatus === 'failed' || lastTurnError ? (
-            <span>
-              {TEST_ERROR_HINTS[config.lastErrorCode ?? lastTurnError ?? ''] ??
-                `连接测试未通过（${config.lastErrorCode ?? lastTurnError}）。`}
             </span>
           ) : (
             <span>

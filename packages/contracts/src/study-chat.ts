@@ -43,6 +43,7 @@ export interface StudyChatMessageDTO {
   citations: StudyChatCitationDTO[]
   model?: StudyChatModel
   webSearchUsed?: boolean
+  webSearchRequested?: boolean
   usage?: StudyChatUsageDTO | null
   createdAt: string
 }

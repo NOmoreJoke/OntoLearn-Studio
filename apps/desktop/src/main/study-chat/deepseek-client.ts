@@ -255,3 +255,8 @@ export function maskSecretFromMessage(text: string, secret?: string | null): str
   if (!secret || secret.length < 4) return text
   return text.split(secret).join('[REDACTED]')
 }
+
+export function sanitizeProviderErrorMessage(error: unknown, secret?: string | null): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '')
+  return maskSecretFromMessage(raw, secret)
+}

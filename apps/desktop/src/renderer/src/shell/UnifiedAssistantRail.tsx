@@ -157,44 +157,49 @@ export function UnifiedAssistantRail({
               onOpenSettings={onOpenSettings}
             />
           )}
-          <section
-            className="w9-agent-harness-bar"
-            data-testid="agent-harness-rail-bar"
-            aria-label="Agent Harness 四层透明护栏"
-          >
-            <div className="w9-agent-harness-bar-top">
-              <strong>Agent Harness 护栏</strong>
-              {onOpenConceptLab && (
-                <button
-                  type="button"
-                  className="pb-chip-btn"
-                  data-testid="agent-harness-open-lab6"
-                  onClick={() => onOpenConceptLab('lab-06-agent-harness')}
-                >
-                  Lab 6 护栏演练 ↗
-                </button>
-              )}
-            </div>
-            <span>
-              LLM 负责提出 Proposal → 概念/规则/白名单与 Diff 校验拦截 →
-              人工确认后原子提交（紫皮书第 6 章）。
-            </span>
-          </section>
-          <AgentPanel
-            key={`${projectId}:${generation}`}
-            projectId={projectId}
-            projectRevision={projectRevision}
-            inputSnapshotId={inputSnapshotId}
-            module={agentContext.module}
-            mode={agentContext.mode}
-            selectedObjectIds={agentContext.selectedObjectIds}
-            localActions={learningCtl ? ['hint', 'check', 'demonstrate'] : []}
-            modelSyncVersion={modelSyncVersion}
-            onModeChange={onModeChange}
-            onQueryDraft={onQueryDraft}
-            onDraftPlan={onDraftPlan}
-            onLocalAction={onLocalAction}
-          />
+          <details className="legacy-compat-disclosure" data-testid="legacy-agent-panel-disclosure">
+            <summary className="legacy-compat-summary" data-testid="legacy-agent-panel-summary">
+              经典本地工具演示（W3b/W9 兼容 · 默认折叠）
+            </summary>
+            <section
+              className="w9-agent-harness-bar"
+              data-testid="agent-harness-rail-bar"
+              aria-label="Agent Harness 四层透明护栏"
+            >
+              <div className="w9-agent-harness-bar-top">
+                <strong>Agent Harness 护栏</strong>
+                {onOpenConceptLab && (
+                  <button
+                    type="button"
+                    className="pb-chip-btn"
+                    data-testid="agent-harness-open-lab6"
+                    onClick={() => onOpenConceptLab('lab-06-agent-harness')}
+                  >
+                    Lab 6 护栏演练 ↗
+                  </button>
+                )}
+              </div>
+              <span>
+                LLM 负责提出 Proposal → 概念/规则/白名单与 Diff 校验拦截 →
+                人工确认后原子提交（紫皮书第 6 章）。
+              </span>
+            </section>
+            <AgentPanel
+              key={`${projectId}:${generation}`}
+              projectId={projectId}
+              projectRevision={projectRevision}
+              inputSnapshotId={inputSnapshotId}
+              module={agentContext.module}
+              mode={agentContext.mode}
+              selectedObjectIds={agentContext.selectedObjectIds}
+              localActions={learningCtl ? ['hint', 'check', 'demonstrate'] : []}
+              modelSyncVersion={modelSyncVersion}
+              onModeChange={onModeChange}
+              onQueryDraft={onQueryDraft}
+              onDraftPlan={onDraftPlan}
+              onLocalAction={onLocalAction}
+            />
+          </details>
         </div>
       </div>
     </aside>

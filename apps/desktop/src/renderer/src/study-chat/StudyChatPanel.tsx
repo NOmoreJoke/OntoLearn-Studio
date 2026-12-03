@@ -41,17 +41,23 @@ export interface StudyChatPanelProps {
   onOpenSettings(): void
 }
 
+function searchModeLabel(msg: { webSearchUsed?: boolean; webSearchRequested?: boolean }): string {
+  if (msg.webSearchUsed) return '已联网检索'
+  if (msg.webSearchRequested) return '已请求联网（未返回引用）'
+  return '纯对话'
+}
+
 export function StudyChatPanel({
   controller,
   publicTopicTitle,
   onOpenSettings,
 }: StudyChatPanelProps) {
   const [draft, setDraft] = useState('')
-  const [webSearch, setWebSearch] = useState(true)
+  const [webSearch, setWebSearch] = useState(false)
   const [thinking, setThinking] = useState(false)
   const [includeTopic, setIncludeTopic] = useState(false)
 
-  const { state, sending, lastTurnError } = controller
+  const { state, sending, pendingTurn, lastTurnError } = controller
   const { config, messages } = state
 
   async function submitPrompt(text: string, useWebSearch = webSearch) {
@@ -107,7 +113,7 @@ export function StudyChatPanel({
       ) : (
         <>
           <div className="study-chat-messages" data-testid="study-chat-messages">
-            {messages.length === 0 ? (
+            {messages.length === 0 && !sending ? (
               <div className="study-chat-empty">
                 <p>可以随时用自然语言提问本体概念，或打开「联网查询」检索公开标准与业界案例。</p>
                 <div className="study-chat-quick-row">
@@ -125,60 +131,82 @@ export function StudyChatPanel({
                 </div>
               </div>
             ) : (
-              messages.map((msg) => (
-                <article
-                  key={msg.id}
-                  className={
-                    msg.role === 'user' ? 'study-chat-bubble-user' : 'study-chat-bubble-bot'
-                  }
-                  data-testid={`study-chat-msg-${msg.role}`}
-                >
-                  <span className="study-chat-role">
-                    {msg.role === 'user' ? '我' : 'DeepSeek 协同学习助手'}
-                  </span>
-                  {msg.role === 'user' ? (
-                    <p className="study-chat-user-text">{msg.content}</p>
-                  ) : (
-                    <>
-                      <SafeMarkdownText
-                        text={msg.content}
-                        onOpenLink={(url) => void controller.openCitation(url)}
-                      />
-                      {msg.citations.length > 0 && (
-                        <details
-                          className="study-chat-citations"
-                          data-testid="study-chat-citations"
-                        >
-                          <summary>联网参考来源 ({msg.citations.length})</summary>
-                          <ul>
-                            {msg.citations.map((cite) => (
-                              <li key={cite.url}>
-                                <button
-                                  type="button"
-                                  className="study-chat-citation-link"
-                                  onClick={() => void controller.openCitation(cite.url)}
-                                >
-                                  {cite.title}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        </details>
-                      )}
-                      <p className="study-chat-usage-line" data-testid="study-chat-usage-line">
-                        {[
-                          msg.model ?? config.defaultModel,
-                          msg.webSearchUsed ? '已联网' : '纯对话',
-                          msg.usage ? `${(msg.usage.durationMs / 1000).toFixed(1)}s` : null,
-                          msg.usage ? `${msg.usage.totalTokens} tokens` : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                    </>
-                  )}
-                </article>
-              ))
+              <>
+                {messages.map((msg) => (
+                  <article
+                    key={msg.id}
+                    className={
+                      msg.role === 'user' ? 'study-chat-bubble-user' : 'study-chat-bubble-bot'
+                    }
+                    data-testid={`study-chat-msg-${msg.role}`}
+                  >
+                    <span className="study-chat-role">
+                      {msg.role === 'user' ? '我' : 'DeepSeek 协同学习助手'}
+                    </span>
+                    {msg.role === 'user' ? (
+                      <p className="study-chat-user-text">{msg.content}</p>
+                    ) : (
+                      <>
+                        <SafeMarkdownText
+                          text={msg.content}
+                          onOpenLink={(url) => void controller.openCitation(url)}
+                        />
+                        {msg.citations.length > 0 && (
+                          <details
+                            className="study-chat-citations"
+                            data-testid="study-chat-citations"
+                          >
+                            <summary>联网参考来源 ({msg.citations.length})</summary>
+                            <ul>
+                              {msg.citations.map((cite) => (
+                                <li key={cite.url}>
+                                  <button
+                                    type="button"
+                                    className="study-chat-citation-link"
+                                    onClick={() => void controller.openCitation(cite.url)}
+                                  >
+                                    {cite.title}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                        <p className="study-chat-usage-line" data-testid="study-chat-usage-line">
+                          {[
+                            msg.model ?? config.defaultModel,
+                            searchModeLabel(msg),
+                            msg.usage ? `${(msg.usage.durationMs / 1000).toFixed(1)}s` : null,
+                            msg.usage ? `${msg.usage.totalTokens} tokens` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </>
+                    )}
+                  </article>
+                ))}
+                {sending && pendingTurn && (
+                  <article className="study-chat-bubble-user" data-testid="study-chat-pending-user">
+                    <span className="study-chat-role">我</span>
+                    <p className="study-chat-user-text">{pendingTurn.message}</p>
+                  </article>
+                )}
+                {sending && (
+                  <article
+                    className="study-chat-bubble-bot study-chat-loading"
+                    role="status"
+                    data-testid="study-chat-loading"
+                  >
+                    <span className="study-chat-role">DeepSeek 协同学习助手</span>
+                    <p className="study-chat-paragraph">
+                      {pendingTurn?.webSearch
+                        ? 'DeepSeek 正在联网检索并整理…'
+                        : 'DeepSeek 正在思考整理…'}
+                    </p>
+                  </article>
+                )}
+              </>
             )}
           </div>
 
@@ -207,6 +235,7 @@ export function StudyChatPanel({
                 className={webSearch ? 'study-chat-toggle-active' : 'study-chat-toggle-idle'}
                 aria-pressed={webSearch}
                 data-testid="study-chat-web-toggle"
+                disabled={sending}
                 onClick={() => setWebSearch((prev) => !prev)}
               >
                 {webSearch ? '✓ 联网查询' : '联网查询'}
@@ -216,6 +245,7 @@ export function StudyChatPanel({
                 className={thinking ? 'study-chat-toggle-active' : 'study-chat-toggle-idle'}
                 aria-pressed={thinking}
                 data-testid="study-chat-thinking-toggle"
+                disabled={sending}
                 onClick={() => setThinking((prev) => !prev)}
               >
                 {thinking ? '✓ 深度思考' : '深度思考'}

@@ -22,11 +22,13 @@ import {
   mapDeepSeekHttpError,
   MAX_DEEPSEEK_RESPONSE_BYTES,
   parseDeepSeekStudyResponse,
+  sanitizeProviderErrorMessage,
   type StudyChatErrorCode,
 } from './deepseek-client'
 import { resolveDeepSeekEndpoint, sanitizeCitationUrl } from './url-guard'
 
 const MAX_MESSAGES_IN_MEMORY = 20
+const MAX_SEEN_REQUEST_IDS = 200
 
 const storedMetaSchema = z
   .object({
@@ -69,6 +71,15 @@ function fail(code: StudyChatErrorCode | 'INVALID_URL' | 'INVALID_INPUT', retrya
   }
 }
 
+async function fileExists(targetPath: string): Promise<boolean> {
+  try {
+    await fs.stat(targetPath)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export class StudyChatService {
   private readonly metaPath: string
   private readonly fetchImpl: typeof fetch
@@ -81,7 +92,13 @@ export class StudyChatService {
   private lastErrorCode: string | null = null
   private sessionTokens = 0
   private messages: StudyChatMessageDTO[] = []
-  private activeRequest: { requestId: string; controller: AbortController } | null = null
+  private opSeq = 0
+  private credentialEpoch = 0
+  private activeRequest: { opSeq: number; requestId: string; controller: AbortController } | null =
+    null
+  private activeTest: { opSeq: number; controller: AbortController } | null = null
+  private readonly seenRequestIds = new Set<string>()
+  private metaWriteQueue: Promise<void> = Promise.resolve()
   private closed = false
 
   private constructor(private readonly options: StudyChatServiceOptions) {
@@ -130,16 +147,25 @@ export class StudyChatService {
     }
   }
 
-  private async persistMeta(): Promise<void> {
+  private enqueueMetaOp<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.metaWriteQueue.then(fn, fn)
+    this.metaWriteQueue = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
+  }
+
+  private async writeMetaFile(payload: StoredMeta): Promise<void> {
     await fs.mkdir(this.options.storageDir, { recursive: true, mode: 0o700 })
-    const payload: StoredMeta = {
-      format: 1,
-      defaultModel: this.defaultModel,
-      ciphertextBase64: this.ciphertextBase64,
-    }
     const tmpPath = `${this.metaPath}.${randomUUID()}.tmp`
-    await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), { mode: 0o600 })
-    await fs.rename(tmpPath, this.metaPath)
+    try {
+      await fs.writeFile(tmpPath, JSON.stringify(payload, null, 2), { mode: 0o600 })
+      await fs.rename(tmpPath, this.metaPath)
+    } catch (error) {
+      await fs.unlink(tmpPath).catch(() => {})
+      throw error
+    }
   }
 
   private readApiKey(): string {
@@ -150,6 +176,20 @@ export class StudyChatService {
       .trim()
     if (!decrypted) throw new Error('API_KEY_MISSING')
     return decrypted
+  }
+
+  private trackRequestId(requestId: string): boolean {
+    if (this.seenRequestIds.has(requestId)) {
+      return false
+    }
+    this.seenRequestIds.add(requestId)
+    if (this.seenRequestIds.size > MAX_SEEN_REQUEST_IDS) {
+      const oldest = this.seenRequestIds.values().next().value
+      if (oldest) {
+        this.seenRequestIds.delete(oldest)
+      }
+    }
+    return true
   }
 
   configSnapshot(): StudyChatConfigDTO {
@@ -180,14 +220,33 @@ export class StudyChatService {
   async saveKey(args: StudyChatSaveKeyArgs): Promise<BridgeResult<StudyChatConfigDTO>> {
     if (this.closed) return fail('PROVIDER_UNAVAILABLE')
     if (!this.isSecureStorageReady()) return fail('CREDENTIAL_UNAVAILABLE')
+
+    let nextCiphertext: string
     try {
       const encrypted = this.options.encryption.encryptString(args.apiKey)
-      this.ciphertextBase64 = Buffer.from(encrypted).toString('base64')
-      if (args.defaultModel) this.defaultModel = args.defaultModel
-      this.lastTestStatus = 'not-tested'
-      this.lastLatencyMs = null
-      this.lastErrorCode = null
-      await this.persistMeta()
+      nextCiphertext = Buffer.from(encrypted).toString('base64')
+    } catch {
+      return fail('CREDENTIAL_UNAVAILABLE')
+    }
+
+    const requestEpoch = this.credentialEpoch
+    try {
+      await this.enqueueMetaOp(async () => {
+        if (this.closed || this.credentialEpoch !== requestEpoch) {
+          throw new Error('SUPERSEDED')
+        }
+        const nextModel = args.defaultModel ?? this.defaultModel
+        await this.writeMetaFile({
+          format: 1,
+          defaultModel: nextModel,
+          ciphertextBase64: nextCiphertext,
+        })
+        this.ciphertextBase64 = nextCiphertext
+        this.defaultModel = nextModel
+        this.lastTestStatus = 'not-tested'
+        this.lastLatencyMs = null
+        this.lastErrorCode = null
+      })
       return ok(this.configSnapshot())
     } catch {
       return fail('CREDENTIAL_UNAVAILABLE')
@@ -196,26 +255,64 @@ export class StudyChatService {
 
   async setModel(args: StudyChatSetModelArgs): Promise<BridgeResult<StudyChatConfigDTO>> {
     if (this.closed) return fail('PROVIDER_UNAVAILABLE')
-    this.defaultModel = args.defaultModel
-    await this.persistMeta().catch(() => {})
-    return ok(this.configSnapshot())
+    try {
+      await this.enqueueMetaOp(async () => {
+        if (this.closed) throw new Error('CLOSED')
+        await this.writeMetaFile({
+          format: 1,
+          defaultModel: args.defaultModel,
+          ciphertextBase64: this.ciphertextBase64,
+        })
+        this.defaultModel = args.defaultModel
+        this.lastTestStatus = 'not-tested'
+        this.lastLatencyMs = null
+        this.lastErrorCode = null
+      })
+      return ok(this.configSnapshot())
+    } catch {
+      return fail('CREDENTIAL_UNAVAILABLE')
+    }
   }
 
   async clearKey(): Promise<BridgeResult<StudyChatConfigDTO>> {
+    this.credentialEpoch += 1
     this.activeRequest?.controller.abort('KEY_CLEARED')
     this.activeRequest = null
+    this.activeTest?.controller.abort('KEY_CLEARED')
+    this.activeTest = null
+
+    const hadStoredKey = this.ciphertextBase64 !== null
     this.ciphertextBase64 = null
     this.lastTestStatus = 'not-tested'
     this.lastLatencyMs = null
     this.lastErrorCode = null
     this.messages = []
     this.sessionTokens = 0
-    await this.persistMeta().catch(() => {})
-    return ok(this.configSnapshot())
+
+    try {
+      await this.enqueueMetaOp(async () => {
+        if (!hadStoredKey && !(await fileExists(this.metaPath))) {
+          return
+        }
+        await this.writeMetaFile({
+          format: 1,
+          defaultModel: this.defaultModel,
+          ciphertextBase64: null,
+        })
+      })
+      return ok(this.configSnapshot())
+    } catch {
+      if (hadStoredKey || (await fileExists(this.metaPath))) {
+        return fail('CREDENTIAL_UNAVAILABLE')
+      }
+      return ok(this.configSnapshot())
+    }
   }
 
   async testConnection(): Promise<BridgeResult<StudyChatConfigDTO>> {
     if (this.closed) return fail('PROVIDER_UNAVAILABLE')
+    if (this.activeTest) return fail('BUSY', true)
+
     let apiKey: string
     try {
       apiKey = this.readApiKey()
@@ -225,12 +322,16 @@ export class StudyChatService {
           ? 'CREDENTIAL_UNAVAILABLE'
           : 'API_KEY_MISSING'
       this.lastTestStatus = 'failed'
+      this.lastLatencyMs = null
       this.lastErrorCode = code
       return fail(code)
     }
 
-    const startedAt = Date.now()
+    const myEpoch = this.credentialEpoch
+    const myOpSeq = ++this.opSeq
     const controller = new AbortController()
+    this.activeTest = { opSeq: myOpSeq, controller }
+    const startedAt = Date.now()
     let timedOut = false
     const timer = setTimeout(
       () => {
@@ -239,6 +340,9 @@ export class StudyChatService {
       },
       Math.min(this.timeoutMs, 20_000),
     )
+
+    const isStillOwner = () =>
+      !this.closed && this.credentialEpoch === myEpoch && this.activeTest?.opSeq === myOpSeq
 
     try {
       const payload = buildDeepSeekStudyPayload({
@@ -250,6 +354,7 @@ export class StudyChatService {
       })
       const response = await this.fetchImpl(this.options.endpoint, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${apiKey}`,
@@ -257,7 +362,18 @@ export class StudyChatService {
         body: JSON.stringify(payload),
         signal: controller.signal,
       })
+      if (response.redirected || (response.status >= 300 && response.status < 400)) {
+        if (!isStillOwner()) return ok(this.configSnapshot())
+        this.lastTestStatus = 'failed'
+        this.lastLatencyMs = null
+        this.lastErrorCode = 'PROVIDER_UNAVAILABLE'
+        return ok(this.configSnapshot())
+      }
+
       const bodyText = await readBoundedText(response)
+      if (!isStillOwner()) {
+        return ok(this.configSnapshot())
+      }
       if (!response.ok) {
         const code = mapDeepSeekHttpError(response.status)
         this.lastTestStatus = 'failed'
@@ -274,10 +390,14 @@ export class StudyChatService {
       }
       return ok(this.configSnapshot())
     } catch (error) {
+      if (!isStillOwner()) {
+        return ok(this.configSnapshot())
+      }
+      const sanitizedCode = sanitizeProviderErrorMessage(error, apiKey)
       const code = mapDeepSeekHttpError(null, {
         aborted: controller.signal.aborted && !timedOut,
         timedOut,
-        code: (error as Error).message,
+        code: sanitizedCode,
       })
       this.lastTestStatus = 'failed'
       this.lastLatencyMs = null
@@ -285,6 +405,9 @@ export class StudyChatService {
       return ok(this.configSnapshot())
     } finally {
       clearTimeout(timer)
+      if (this.activeTest?.opSeq === myOpSeq) {
+        this.activeTest = null
+      }
     }
   }
 
@@ -303,14 +426,23 @@ export class StudyChatService {
       return fail(code)
     }
 
+    if (!this.trackRequestId(args.requestId)) {
+      return fail('INVALID_INPUT')
+    }
+
+    const myEpoch = this.credentialEpoch
+    const myOpSeq = ++this.opSeq
     const controller = new AbortController()
-    this.activeRequest = { requestId: args.requestId, controller }
+    this.activeRequest = { opSeq: myOpSeq, requestId: args.requestId, controller }
     let timedOut = false
     const timer = setTimeout(() => {
       timedOut = true
       controller.abort('TIMEOUT')
     }, this.timeoutMs)
     const startedAt = Date.now()
+
+    const isStillOwner = () =>
+      !this.closed && this.credentialEpoch === myEpoch && this.activeRequest?.opSeq === myOpSeq
 
     try {
       const history = this.messages.map((item) => ({
@@ -327,6 +459,7 @@ export class StudyChatService {
       })
       const response = await this.fetchImpl(this.options.endpoint, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'content-type': 'application/json',
           authorization: `Bearer ${apiKey}`,
@@ -334,10 +467,28 @@ export class StudyChatService {
         body: JSON.stringify(payload),
         signal: controller.signal,
       })
+      if (response.redirected || (response.status >= 300 && response.status < 400)) {
+        return ok({
+          requestId: args.requestId,
+          status: 'failed',
+          message: null,
+          config: this.configSnapshot(),
+          errorCode: 'PROVIDER_UNAVAILABLE',
+        })
+      }
+
       const bodyText = await readBoundedText(response)
+      if (!isStillOwner()) {
+        return ok({
+          requestId: args.requestId,
+          status: 'cancelled',
+          message: null,
+          config: this.configSnapshot(),
+          errorCode: 'CANCELLED',
+        })
+      }
       if (!response.ok) {
         const errorCode = mapDeepSeekHttpError(response.status)
-        this.lastErrorCode = errorCode
         return ok({
           requestId: args.requestId,
           status: 'failed',
@@ -348,6 +499,15 @@ export class StudyChatService {
       }
 
       const parsed = parseDeepSeekStudyResponse(bodyText)
+      if (!isStillOwner()) {
+        return ok({
+          requestId: args.requestId,
+          status: 'cancelled',
+          message: null,
+          config: this.configSnapshot(),
+          errorCode: 'CANCELLED',
+        })
+      }
       const durationMs = Math.max(1, Date.now() - startedAt)
       const now = new Date().toISOString()
       const userMessage: StudyChatMessageDTO = {
@@ -364,16 +524,14 @@ export class StudyChatService {
         reasoningSummary: parsed.reasoningSummary,
         citations: parsed.citations,
         model: payload.model,
-        webSearchUsed: args.webSearch,
+        webSearchRequested: args.webSearch,
+        webSearchUsed: args.webSearch && parsed.citations.length > 0,
         usage: parsed.usage ? { ...parsed.usage, durationMs } : null,
         createdAt: now,
       }
       if (parsed.usage) {
         this.sessionTokens += parsed.usage.totalTokens
       }
-      this.lastTestStatus = 'ok'
-      this.lastLatencyMs = durationMs
-      this.lastErrorCode = null
       this.messages = [...this.messages, userMessage, assistantMessage].slice(
         -MAX_MESSAGES_IN_MEMORY,
       )
@@ -386,12 +544,12 @@ export class StudyChatService {
       })
     } catch (error) {
       const aborted = controller.signal.aborted && !timedOut
+      const sanitizedCode = sanitizeProviderErrorMessage(error, apiKey)
       const errorCode = mapDeepSeekHttpError(null, {
         aborted,
         timedOut,
-        code: (error as Error).message,
+        code: sanitizedCode,
       })
-      this.lastErrorCode = errorCode
       return ok({
         requestId: args.requestId,
         status: aborted ? 'cancelled' : 'failed',
@@ -401,7 +559,7 @@ export class StudyChatService {
       })
     } finally {
       clearTimeout(timer)
-      if (this.activeRequest?.requestId === args.requestId) {
+      if (this.activeRequest?.opSeq === myOpSeq) {
         this.activeRequest = null
       }
     }
@@ -432,16 +590,45 @@ export class StudyChatService {
 
   close(): void {
     this.closed = true
+    this.credentialEpoch += 1
     this.activeRequest?.controller.abort('CLOSED')
     this.activeRequest = null
+    this.activeTest?.controller.abort('CLOSED')
+    this.activeTest = null
   }
 }
 
 async function readBoundedText(response: Response): Promise<string> {
   const headerLength = Number(response.headers.get('content-length') ?? '0')
   if (Number.isFinite(headerLength) && headerLength > MAX_DEEPSEEK_RESPONSE_BYTES) {
+    if (response.body) {
+      await response.body.cancel().catch(() => {})
+    }
     throw new Error('RESPONSE_LIMIT')
   }
+
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let totalBytes = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!value || value.byteLength === 0) continue
+        totalBytes += value.byteLength
+        if (totalBytes > MAX_DEEPSEEK_RESPONSE_BYTES) {
+          await reader.cancel('RESPONSE_LIMIT').catch(() => {})
+          throw new Error('RESPONSE_LIMIT')
+        }
+        chunks.push(value)
+      }
+      return Buffer.concat(chunks, totalBytes).toString('utf8')
+    } finally {
+      reader.releaseLock()
+    }
+  }
+
   const buffer = Buffer.from(await response.arrayBuffer())
   if (buffer.byteLength > MAX_DEEPSEEK_RESPONSE_BYTES) {
     throw new Error('RESPONSE_LIMIT')

@@ -1,4 +1,4 @@
-import { STUDY_CHAT_DEEPSEEK_CHAT_ENDPOINT, STUDY_CHAT_DEEPSEEK_ORIGIN } from '@ontolearn/contracts'
+import { STUDY_CHAT_DEEPSEEK_CHAT_ENDPOINT } from '@ontolearn/contracts'
 
 const MAX_URL_LENGTH = 2048
 
@@ -45,12 +45,4 @@ export function resolveDeepSeekEndpoint(env: NodeJS.ProcessEnv, isPackaged: bool
     // Reject malformed overrides by falling back to the official endpoint.
   }
   return STUDY_CHAT_DEEPSEEK_CHAT_ENDPOINT
-}
-
-export function isOfficialDeepSeekEndpoint(endpoint: string): boolean {
-  try {
-    return new URL(endpoint).origin === STUDY_CHAT_DEEPSEEK_ORIGIN
-  } catch {
-    return false
-  }
 }

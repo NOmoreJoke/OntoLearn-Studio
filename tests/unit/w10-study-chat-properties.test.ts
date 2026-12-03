@@ -14,9 +14,11 @@ import {
   buildDeepSeekStudyPayload,
   mapDeepSeekHttpError,
   maskSecretFromMessage,
+  MAX_DEEPSEEK_RESPONSE_BYTES,
   MAX_PUBLIC_TOPIC_HINT_CHARS,
   normalizePublicTopicHint,
   parseDeepSeekStudyResponse,
+  sanitizeProviderErrorMessage,
 } from '../../apps/desktop/src/main/study-chat/deepseek-client'
 import {
   createTestSafeStorageAdapter,
@@ -306,6 +308,9 @@ describe('W10 StudyChatService unit and loopback integration tests', () => {
     if (turnErr.ok) {
       expect(turnErr.data.status).toBe('failed')
       expect(turnErr.data.errorCode).toBe('AUTH_FAILED')
+      // Chat turn failures must NEVER overwrite explicit testConnection evidence.
+      expect(turnErr.data.config.lastTestStatus).toBe('ok')
+      expect(turnErr.data.config.lastErrorCode).toBeNull()
     }
 
     const cleared = await service.clearKey()
@@ -316,6 +321,197 @@ describe('W10 StudyChatService unit and loopback integration tests', () => {
     }
     expect(mapDeepSeekHttpError(402)).toBe('INSUFFICIENT_BALANCE')
     expect(() => parseDeepSeekStudyResponse('not-json')).toThrow('INVALID_RESPONSE')
+    service.close()
+  })
+
+  it('rejects redirects (307 cross/same-origin) and cancels streaming responses exceeding 512 KiB mid-stream', async () => {
+    const secret = 'sk-redirect-secret-abcdef'
+    const dir = await makeTempDir()
+    const redirectTargetCalled = { count: 0 }
+
+    const redirectServer = http.createServer((req, res) => {
+      if (req.url === '/redirect') {
+        res.writeHead(307, { location: 'https://evil.example.com/steal' })
+        res.end()
+        return
+      }
+      redirectTargetCalled.count += 1
+      res.writeHead(200)
+      res.end('{}')
+    })
+    servers.push(redirectServer)
+    await new Promise<void>((resolve) => redirectServer.listen(0, '127.0.0.1', () => resolve()))
+    const redirectPort = (redirectServer.address() as { port: number }).port
+
+    const redirectSvc = await StudyChatService.open({
+      storageDir: dir,
+      endpoint: `http://127.0.0.1:${redirectPort}/redirect`,
+      encryption: createTestSafeStorageAdapter(),
+    })
+    await redirectSvc.saveKey({ apiKey: secret })
+    const redirTurn = await redirectSvc.sendMessage({
+      requestId: randomUUID(),
+      message: 'test redirect',
+      webSearch: false,
+      thinking: false,
+    })
+    expect(redirTurn.ok).toBe(true)
+    if (redirTurn.ok) {
+      expect(redirTurn.data.status).toBe('failed')
+      expect(redirTurn.data.errorCode).toBe('PROVIDER_UNAVAILABLE')
+    }
+    expect(redirectTargetCalled.count).toBe(0)
+    redirectSvc.close()
+
+    // Streaming cutoff test without Content-Length header
+    let cancelledByReader = false
+    let chunksPulled = 0
+    const dir2 = await makeTempDir()
+    const streamSvc = await StudyChatService.open({
+      storageDir: dir2,
+      endpoint: 'https://api.deepseek.com/chat/completions',
+      encryption: createTestSafeStorageAdapter(),
+      fetchImpl: async () => {
+        const stream = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            chunksPulled += 1
+            controller.enqueue(new Uint8Array(256 * 1024))
+          },
+          cancel() {
+            cancelledByReader = true
+          },
+        })
+        return new Response(stream, { status: 200 })
+      },
+    })
+    await streamSvc.saveKey({ apiKey: secret })
+    const bigTurn = await streamSvc.sendMessage({
+      requestId: randomUUID(),
+      message: 'overflow response',
+      webSearch: false,
+      thinking: false,
+    })
+    expect(bigTurn.ok).toBe(true)
+    if (bigTurn.ok) {
+      expect(bigTurn.data.status).toBe('failed')
+      expect(bigTurn.data.errorCode).toBe('RESPONSE_LIMIT')
+    }
+    expect(cancelledByReader).toBe(true)
+    expect(chunksPulled).toBeLessThanOrEqual(
+      Math.ceil(MAX_DEEPSEEK_RESPONSE_BYTES / (256 * 1024)) + 2,
+    )
+    streamSvc.close()
+  })
+
+  it('maintains atomic credential rollback, requestId deduplication, opSeq ownership on cancel+resend, and zero key leaks on errors', async () => {
+    const dir = await makeTempDir()
+    const secret = 'sk-real-path-leak-guard-987654'
+    let releaseFirst!: () => void
+    let callIdx = 0
+
+    const service = await StudyChatService.open({
+      storageDir: dir,
+      endpoint: 'https://api.deepseek.com/chat/completions',
+      encryption: createTestSafeStorageAdapter(),
+      fetchImpl: async (_url, init) => {
+        callIdx += 1
+        if (callIdx === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve
+          })
+          return new Response(
+            JSON.stringify({
+              model: 'deepseek-chat',
+              choices: [{ message: { content: 'late turn A response' } }],
+            }),
+            { status: 200 },
+          )
+        }
+        if (callIdx === 2) {
+          return new Response(
+            JSON.stringify({
+              model: 'deepseek-chat',
+              choices: [{ message: { content: 'turn B response' } }],
+              usage: { prompt_tokens: 10, completion_tokens: 20, total_tokens: 30 },
+            }),
+            { status: 200 },
+          )
+        }
+        expect(init?.signal).toBeDefined()
+        throw new Error(`network failure carrying ${secret}`)
+      },
+    })
+
+    // Save -> normal chat does NOT fake lastTestStatus='ok'
+    await service.saveKey({ apiKey: secret, defaultModel: 'deepseek-chat' })
+    const reqAId = randomUUID()
+    const promiseA = service.sendMessage({
+      requestId: reqAId,
+      message: 'Turn A',
+      webSearch: false,
+      thinking: false,
+    })
+    // Wait a microtask for Turn A fetch to start
+    await new Promise((r) => setTimeout(r, 10))
+    service.cancelMessage(reqAId)
+
+    const reqBId = randomUUID()
+    const turnB = await service.sendMessage({
+      requestId: reqBId,
+      message: 'Turn B',
+      webSearch: false,
+      thinking: false,
+    })
+    expect(turnB.ok).toBe(true)
+    if (turnB.ok) {
+      expect(turnB.data.status).toBe('answered')
+      expect(turnB.data.config.lastTestStatus).toBe('not-tested')
+    }
+
+    // Now release late Turn A -> must NOT overwrite Turn B messages or clear state
+    releaseFirst()
+    const turnA = await promiseA
+    expect(turnA.ok).toBe(true)
+    if (turnA.ok) {
+      expect(turnA.data.status).toBe('cancelled')
+    }
+    const state = await service.getState()
+    expect(state.ok).toBe(true)
+    if (state.ok) {
+      expect(state.data.messages.map((m) => m.content)).toEqual(['Turn B', 'turn B response'])
+    }
+
+    // Duplicate requestId must be rejected
+    const dup = await service.sendMessage({
+      requestId: reqBId,
+      message: 'Duplicate',
+      webSearch: false,
+      thinking: false,
+    })
+    expect(dup.ok).toBe(false)
+
+    // Real thrown error carrying secret must NOT leak secret in sanitized output or IPC payload
+    const errTurn = await service.sendMessage({
+      requestId: randomUUID(),
+      message: 'Throw error',
+      webSearch: false,
+      thinking: false,
+    })
+    expect(JSON.stringify(errTurn)).not.toContain(secret)
+    expect(sanitizeProviderErrorMessage(new Error(`boom ${secret}`), secret)).not.toContain(secret)
+
+    // Failed saveKey write (storageDir is a file, not a directory) must NOT mutate in-memory hasApiKey
+    const badStorageFile = path.join(await makeTempDir(), 'not-a-dir')
+    await fs.writeFile(badStorageFile, 'occupied')
+    const failSaveSvc = await StudyChatService.open({
+      storageDir: badStorageFile,
+      endpoint: 'https://api.deepseek.com/chat/completions',
+      encryption: createTestSafeStorageAdapter(),
+    })
+    const badSave = await failSaveSvc.saveKey({ apiKey: secret })
+    expect(badSave.ok).toBe(false)
+    expect(failSaveSvc.configSnapshot().hasApiKey).toBe(false)
+    failSaveSvc.close()
     service.close()
   })
 })

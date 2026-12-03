@@ -755,6 +755,10 @@ void app.whenReady().then(async () => {
         : safeStorage,
     openExternal: (url) => shell.openExternal(url),
   })
+  if (quitting || quitBarrier) {
+    studyChat.close()
+    return
+  }
   registerDesktopIpc({
     ipcMain,
     trusted,
