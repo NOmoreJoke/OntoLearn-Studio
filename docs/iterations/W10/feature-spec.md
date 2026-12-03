@@ -129,12 +129,13 @@ export interface StudyChatTurnResultDTO {
 
 ## 四、`W10-2` Markdown 学习报告与 `App.tsx` 架构拆分规格
 
-### 1. Markdown 学习报告导出（`transfer/report.py`）
+### 1. Markdown 学习报告导出（`transfer/report.py` 与 `@ontolearn/contracts`）
 
-- 复用 `collect_report_projection()` 生成的同一份 `ontolearn-report-v1` 结构体，新增 `render_markdown_report(projection)`：
-  - **章节一致**：项目目标、学习任务进度与提示使用情况（严格保留独立迁移完成口径）、本体与数据规模概况、查询与验证摘要（显式标注 `current` / `stale` / `historical` 状态）、主要假设与待解问题；
-  - **输出编码安全**：对所有用户输入文本（项目标题、三元组标签、反馈正文等）执行 Markdown 特殊字符转义与换行归一化，剥离内联 HTML 标签并经过 `credential_scan.sanitize_text()` 脱敏；
-  - **原子发布**：复用 `prepared-report-file.ts` 经用户原生保存对话框写出 `.md` 文件并返回带 `SHA-256` 的回执。
+- 复用 `collect()` 生成并经引擎凭据/主机路径扫描（`scan_projection` + `host_path_marker`）的同一份 `ontolearn-report-v1` 结构体：
+  - **引擎与桌面同源架构决策（保留 `business3` 冻结）**：因 Wave 4 `business3/schema.json` 与 `registry.json` 处于冻结门禁不可增改 RPC 方法，桌面端 `project:exportMarkdownReport` 通过冻结方法 `project.transfer.report.prepare` 从引擎获取经脱敏、主机路径检查与版本校验的权威 `ontolearn-report-v1` 投影，在主进程调用 `@ontolearn/contracts` `renderPreparedMarkdownReport()`（经跨语言字节差分测试证明与引擎 `report.py:render_markdown()` 逐字节一致），再经 `PreparedMarkdownReportFile`（`fs.link`）原子无覆盖落盘；引擎 `report.py:export_markdown_report()` 对外提供独立汇总、渲染后字节复扫（`scan_projection` + `host_path_marker`）与差分基准 oracle；
+  - **章节一致**：项目目标、能力问题、学习尝试及独立迁移成功口径、本体与数据概况、查询/验证/行为/场景结果（显式标注 `current` / `stale` / `historical` 等状态）、主要假设与待解问题；
+  - **输出编码安全**：对所有动态字段执行单次换行归一化与 Markdown/GFM 分隔符转义（`\ | < > \` [ ]`），防止表格列注入、内联 HTML 注入与外链注入；
+  - **原子发布**：复用 `prepared-report-file.ts` 经用户原生保存对话框写出 `.md` 文件并返回带 `SHA-256` 的不可覆盖发布回执。
 
 ### 2. `App.tsx` 拆分目标与确定性 ESLint 护栏
 

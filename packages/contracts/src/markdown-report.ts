@@ -73,11 +73,15 @@ function learningSection(attempts: ReadonlyArray<MarkdownReportLearningAttempt>)
   ].join('\n')
 }
 
-function resultSection(heading: string, results: ReadonlyArray<MarkdownReportResultEntry>): string {
-  if (!results.length) {
+function resultSection(
+  heading: string,
+  results: ReadonlyArray<MarkdownReportResultEntry> | undefined,
+): string {
+  const items = results ?? []
+  if (!items.length) {
     return `## ${heading}\n\n暂无。`
   }
-  const rows = results.map(
+  const rows = items.map(
     (item) =>
       `| ${escapeMarkdownInline(item.resultId)} | ${item.inputRevision} | ${escapeMarkdownInline(item.semanticsVersion)} | ${escapeMarkdownInline(item.scope)} | ${escapeMarkdownInline(item.status)} | ${escapeMarkdownInline(item.statusNote)} | ${escapeMarkdownInline(item.summary)} |`,
   )

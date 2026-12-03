@@ -15,8 +15,13 @@ import {
 import { PreparedMarkdownReportFile } from '../../apps/desktop/src/main/project-transfer/prepared-report-file'
 
 const WORKTREE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const VENV_PYTHON = path.join(WORKTREE_ROOT, '.venv', 'bin', 'python')
-const PYTHON_BIN = existsSync(VENV_PYTHON) ? VENV_PYTHON : 'python3'
+const VENV_PYTHON_POSIX = path.join(WORKTREE_ROOT, '.venv', 'bin', 'python')
+const VENV_PYTHON_WIN = path.join(WORKTREE_ROOT, '.venv', 'Scripts', 'python.exe')
+const PYTHON_BIN = existsSync(VENV_PYTHON_POSIX)
+  ? VENV_PYTHON_POSIX
+  : existsSync(VENV_PYTHON_WIN)
+    ? VENV_PYTHON_WIN
+    : 'python3'
 const ENGINE_SRC = path.join(WORKTREE_ROOT, 'packages', 'engine', 'src')
 
 const safeTextArb = fc

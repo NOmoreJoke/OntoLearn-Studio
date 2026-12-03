@@ -551,13 +551,18 @@ def render_markdown(report):
 
 
 def export_markdown_report(store, project, internal, host=None):
-    """Collect, credential-scan, host-path-check, and render same-source Markdown."""
+    """Collect, credential-scan, host-path-check, render, and rescan Markdown."""
     report = collect(store, project, internal, host)
     credential_scan = scan_projection(report)
     if host_path_marker(canonical(report)):
         raise ValueError("HOST_PATH_MARKER_DETECTED")
+    markdown = render_markdown(report)
+    markdown_scan = scan_projection({"markdown": markdown})
+    if host_path_marker(markdown):
+        raise ValueError("HOST_PATH_MARKER_DETECTED")
+    status = "redacted" if ("redacted" in (credential_scan, markdown_scan)) else "clear"
     return {
         "report": report,
-        "credentialScan": {"version": 1, "status": credential_scan},
-        "markdown": render_markdown(report),
+        "credentialScan": {"version": 1, "status": status},
+        "markdown": markdown,
     }

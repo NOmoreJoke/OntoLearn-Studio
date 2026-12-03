@@ -102,3 +102,42 @@ def test_subprocess_exits_cleanly_even_when_stdin_pipe_remains_open(tmp_path):
             process.stdout.close()
         if process.stderr:
             process.stderr.close()
+
+
+def test_coordinator_falls_back_to_os_read_when_monkeypatched(tmp_path, monkeypatch):
+    actual_thread = threading.Thread
+    started = threading.Event()
+    read_fd_seen = []
+
+    def thread_factory(*args, **kwargs):
+        thread = actual_thread(*args, **kwargs)
+        started.set()
+        return thread
+
+    def fake_read(_fd, _size):
+        read_fd_seen.append(_fd)
+        return b""
+
+    def failing_select(*_args, **_kwargs):
+        raise AssertionError("select.select must be bypassed when os.read is monkeypatched")
+
+    async def tick(self):
+        if started.is_set() and read_fd_seen:
+            self.closed = True
+        else:
+            await asyncio.sleep(0.001)
+
+    monkeypatch.setattr(runtime.select, "select", failing_select)
+    monkeypatch.setattr(runtime.threading, "Thread", thread_factory)
+    monkeypatch.setattr(runtime.os, "read", fake_read)
+    monkeypatch.setattr(runtime.sys, "stdin", SimpleNamespace(fileno=lambda: 0))
+    monkeypatch.setattr(runtime.Coordinator, "tick", tick)
+    monkeypatch.setenv("ONTOLEARN_DB_PATH", str(tmp_path / "fallback-exit.sqlite"))
+    monkeypatch.setenv("ONTOLEARN_ALLOWED_PROJECTS", "[]")
+
+    observed = asyncio.run(runtime.serve(profile="business3"))
+    assert read_fd_seen == [0]
+    assert observed["readerStopped"] is True
+    assert observed["threadFinished"] is True
+    assert observed["threadAlive"] is False
+    assert observed["settled"] is True
