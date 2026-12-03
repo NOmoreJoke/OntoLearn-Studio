@@ -36,7 +36,7 @@ chips:
 
 ## Why it holds
 
-建立唯一词汇表后，后续 `W6` / `W7` / `W9` 迭代拆分、原型标注与代码模块命名可以一对一映射，减少跨端沟通损耗。
+建立唯一词汇表后，后续 `W6` / `W7` / `W9` / `W10` 迭代拆分、原型标注与代码模块命名可以一对一映射，减少跨端沟通损耗。
 
 ## When it doesn't
 
@@ -49,3 +49,5 @@ chips:
 - `docs/iterations/W7/plan.md`
 - `docs/iterations/W9/plan.md`
 - `docs/iterations/W9/feature-spec.md`
+- `docs/iterations/W10/plan.md`
+- `docs/iterations/W10/feature-spec.md`
