@@ -1420,6 +1420,15 @@ describe('Stage 0 packaging configuration invariants (apps/desktop)', () => {
     expect(workflow).toContain('-c.mac.identity=-')
     expect(workflow).not.toContain('-c.mac.identity=null')
   })
+  it('unsets empty CI code-signing secret env vars before community electron-builder runs', () => {
+    const workflow = readFileSync('.github/workflows/release.yml', 'utf8')
+    expect(workflow).toMatch(
+      /case "\$\{CSC_LINK:-\}" in[\s\S]*?\*\[!\[:space:\]\]\*\)[\s\S]*?npm run package:release:mac[\s\S]*?\*\)[\s\S]*?unset[^\n]*CSC_LINK[^\n]*CSC_KEY_PASSWORD[^\n]*APPLE_ID[^\n]*APPLE_APP_SPECIFIC_PASSWORD[^\n]*APPLE_TEAM_ID[\s\S]*?npx --workspace @ontolearn\/desktop electron-builder --mac dmg/,
+    )
+    expect(workflow).toMatch(
+      /case "\$\{WIN_CSC_LINK:-\}" in[\s\S]*?\*\[!\[:space:\]\]\*\)[\s\S]*?npm run package:release:win[\s\S]*?\*\)[\s\S]*?unset[^\n]*WIN_CSC_LINK[^\n]*WIN_CSC_KEY_PASSWORD[\s\S]*?npx --workspace @ontolearn\/desktop electron-builder --win nsis/,
+    )
+  })
 })
 
 describe('T10 to t11-comparison-v3 projection mapping (project-t10-comparison.py)', () => {

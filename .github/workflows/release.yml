@@ -44,12 +44,16 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -n "${CSC_LINK:-}" ]; then
-            npm run package:release:mac
-          else
-            npx --workspace @ontolearn/desktop electron-builder --mac dmg --arm64 --publish never \
-              -c.forceCodeSigning=false -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false
-          fi
+          case "${CSC_LINK:-}" in
+            *[![:space:]]*)
+              npm run package:release:mac
+              ;;
+            *)
+              unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+              npx --workspace @ontolearn/desktop electron-builder --mac dmg --arm64 --publish never \
+                -c.forceCodeSigning=false -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false
+              ;;
+          esac
       - run: npm run release:hygiene
       - name: Generate SHA-256 checksum
         run: |
@@ -96,12 +100,16 @@ jobs:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
-          if [ -n "${WIN_CSC_LINK:-}" ]; then
-            npm run package:release:win
-          else
-            npx --workspace @ontolearn/desktop electron-builder --win nsis --x64 --publish never \
-              -c.forceCodeSigning=false -c.win.signExecutable=false
-          fi
+          case "${WIN_CSC_LINK:-}" in
+            *[![:space:]]*)
+              npm run package:release:win
+              ;;
+            *)
+              unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
+              npx --workspace @ontolearn/desktop electron-builder --win nsis --x64 --publish never \
+                -c.forceCodeSigning=false -c.win.signExecutable=false
+              ;;
+          esac
       - run: npm run release:hygiene
       - name: Generate SHA-256 checksum
         shell: pwsh
