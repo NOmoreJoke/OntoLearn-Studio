@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+import { useOntologySessionConnection } from '../hooks/useOntologySessionConnection'
 import { manualFactPlan, newManualFactPlan } from './mainline-facts'
 import { type OntologySession, sourceIdentity } from './mainline-session'
 import { OntologyPage } from './OntologyPage'
@@ -61,7 +62,7 @@ function MainlineEditor({
   | 'onConsumeFoundationDraft'
   | 'extras'
 >) {
-  useEffect(() => session.connectForPage(), [session])
+  useOntologySessionConnection(session)
   return (
     <SessionEditor
       session={session}

@@ -92,26 +92,36 @@ describe('B1a lifecycle admission serialization and switching policy', () => {
 })
 
 describe('B1a overview structure regression (static, not a rendering proof)', () => {
-  const app = readFileSync(
-    fileURLToPath(new URL('../../apps/desktop/src/renderer/src/App.tsx', import.meta.url)),
+  const portalViews = readFileSync(
+    fileURLToPath(
+      new URL('../../apps/desktop/src/renderer/src/shell/PortalViews.tsx', import.meta.url),
+    ),
+    'utf8',
+  )
+  const lifecycleHook = readFileSync(
+    fileURLToPath(
+      new URL('../../apps/desktop/src/renderer/src/hooks/useProjectLifecycle.ts', import.meta.url),
+    ),
     'utf8',
   )
   it('keeps the engine check panel inside the first viewport band above the project library', () => {
     // 1024x720 视口断言（desktop.spec.ts）由真实 E2E 负责；这里锚定 DOM 顺序：
     // 检查本地引擎面板必须位于项目库之前，否则会被长面板挤出首屏。
-    expect(app.indexOf('id="health-title"')).toBeGreaterThanOrEqual(0)
-    expect(app.indexOf('id="health-title"')).toBeLessThan(
-      app.indexOf('data-testid="project-library"'),
+    expect(portalViews.indexOf('id="health-title"')).toBeGreaterThanOrEqual(0)
+    expect(portalViews.indexOf('id="health-title"')).toBeLessThan(
+      portalViews.indexOf('data-testid="project-library"'),
     )
   })
   it('no longer hard-blocks project or module switching on a dirty ontology form', () => {
-    expect(app).not.toContain('请先提交或清空本体编辑表单')
-    expect(app).not.toContain('本体表单有未保存编辑')
+    expect(portalViews).not.toContain('请先提交或清空本体编辑表单')
+    expect(portalViews).not.toContain('本体表单有未保存编辑')
+    expect(lifecycleHook).not.toContain('请先提交或清空本体编辑表单')
+    expect(lifecycleHook).not.toContain('本体表单有未保存编辑')
   })
   it('still reports ontology dirty state for destructive library operations', () => {
-    expect(app).toContain('dirty: ontologyDirty.current ||')
+    expect(lifecycleHook).toContain('dirty: ontologyDirty.current ||')
   })
   it('keeps the engine check disabled while the workspace is frozen or management is unresolved', () => {
-    expect(app).toMatch(/disabled=\{checking \|\| workspaceFrozen \|\| managementBlocked\}/)
+    expect(portalViews).toMatch(/disabled=\{checking \|\| workspaceFrozen \|\| managementBlocked\}/)
   })
 })
