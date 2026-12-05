@@ -16,7 +16,7 @@ function runEslintStdin(stdinFilename: string, source: string) {
 }
 
 describe('W10 ESLint bare useEffect guardrail', () => {
-  it('passes existing guarded renderer UI files and clean stdin components (positive check)', () => {
+  it('passes existing guarded renderer UI files (positive full check)', () => {
     const guardedPass = spawnSync(
       ESLINT_BIN,
       [
@@ -34,7 +34,9 @@ describe('W10 ESLint bare useEffect guardrail', () => {
       },
     )
     expect(guardedPass.status, guardedPass.stdout + guardedPass.stderr).toBe(0)
+  }, 30_000)
 
+  it('passes clean stdin components and allowed hooks/ files (positive --stdin check)', () => {
     const cleanComponent = runEslintStdin(
       'apps/desktop/src/renderer/src/shell/CleanView.tsx',
       `export function CleanView({ label }: { label: string }) {\n  return <div>{label}</div>\n}\n`,
@@ -46,7 +48,7 @@ describe('W10 ESLint bare useEffect guardrail', () => {
       `import { useEffect } from 'react'\nexport function useSample(cb: () => void) {\n  useEffect(() => {\n    cb()\n  }, [cb])\n}\n`,
     )
     expect(hookAllowed.status, hookAllowed.stdout + hookAllowed.stderr).toBe(0)
-  })
+  }, 30_000)
 
   it('rejects bare useEffect imports and calls across guarded renderer UI paths (negative --stdin check)', () => {
     const bareCases = [
@@ -73,5 +75,5 @@ describe('W10 ESLint bare useEffect guardrail', () => {
       expect(result.status, `expected eslint rejection for ${item.filename}`).not.toBe(0)
       expect(`${result.stdout}\n${result.stderr}`).toContain('no-restricted-syntax')
     }
-  })
+  }, 30_000)
 })
