@@ -290,6 +290,20 @@ export type HtmlReportExportResultDTO = {
   publication: TransferPublicationReceiptDTO
 }
 
+export type MarkdownReportExportArgs = {
+  baseRevision: number
+  operationId: string
+}
+
+export type MarkdownReportExportResultDTO = {
+  projectId: string
+  baseRevision: number
+  operationId: string
+  format: 'markdown'
+  credentialScan: ReportCredentialScan
+  publication: TransferPublicationReceiptDTO
+}
+
 export const projectPackageRoleOptions = {
   agentSessions: 'agent-session',
   rawSources: 'raw-source',
@@ -329,4 +343,10 @@ export interface TransferBridge {
     args: Omit<HtmlReportExportArgs, 'projectId'>,
   ): Promise<BridgeResult<HtmlReportExportResultDTO>>
   selectTransferFile(args: TransferPickerArgs): Promise<BridgeResult<TransferPickerResultDTO>>
+}
+
+export interface MarkdownReportBridge {
+  exportProjectMarkdownReport(
+    args: MarkdownReportExportArgs,
+  ): Promise<BridgeResult<MarkdownReportExportResultDTO>>
 }

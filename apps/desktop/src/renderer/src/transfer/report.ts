@@ -3,6 +3,12 @@
 import { z } from 'zod'
 import { contentSecurityPolicy } from '../../../csp'
 
+export {
+  escapeMarkdownInline,
+  renderPreparedMarkdownReport,
+  type MarkdownReportProjection,
+} from '@ontolearn/contracts'
+
 const text = z.string().max(16_384)
 const id = z.string().min(1).max(160)
 const notes = z.array(text).max(200)

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   defaultProjectPackageOptions,
   type HtmlReportPrepareResultDTO,
+  type MarkdownReportBridge,
   type PackageExportCheckResultDTO,
   type PackageImportCheckResultDTO,
   type ProjectPackageKind,
@@ -222,7 +223,7 @@ export function TransferWorkspace({
   onStatus,
   onImported,
 }: {
-  bridge: TransferBridge
+  bridge: TransferBridge & MarkdownReportBridge
   projectId: string
   revision: number
   disabled: boolean
@@ -429,6 +430,31 @@ export function TransferWorkspace({
       setUnknown(false)
     })
   }
+  function exportMarkdownReport() {
+    if (mustReconcile && !reconciled) return
+    void perform(async (current) => {
+      setCancelled(false)
+      const operationId = crypto.randomUUID()
+      startPublication()
+      const value = requireWorkspaceReply(
+        await bridge.exportProjectMarkdownReport({ baseRevision: revision, operationId }),
+      )
+      current()
+      if (
+        value.projectId !== projectId ||
+        value.baseRevision !== revision ||
+        value.operationId !== operationId ||
+        value.format !== 'markdown'
+      ) {
+        throw new Error('WRONG_PUBLICATION')
+      }
+      if (value.publication.state === 'cancelled') {
+        setCancelled(true)
+      }
+      setPublication(value.publication)
+      setUnknown(false)
+    })
+  }
   const locked = disabled || busy || (mustReconcile && !reconciled)
   return (
     <TransferPanel
@@ -509,9 +535,16 @@ export function TransferWorkspace({
             {imported && <p role="status">已导入新项目 {imported}</p>}
           </fieldset>
           <fieldset disabled={locked}>
-            <legend>HTML 报告</legend>
+            <legend>HTML 与 Markdown 学习报告</legend>
             <button type="button" onClick={prepareReport}>
               准备并预览 HTML 报告
+            </button>
+            <button
+              type="button"
+              data-testid="transfer-export-markdown-report"
+              onClick={exportMarkdownReport}
+            >
+              导出 Markdown 报告（.md）
             </button>
             {prepared && (
               <>

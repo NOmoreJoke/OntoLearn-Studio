@@ -5,10 +5,11 @@ import * as fs from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
+import { renderPreparedMarkdownReport, type MarkdownReportProjection } from '@ontolearn/contracts'
 import { renderPreparedReport } from '../../renderer/src/transfer/report'
 
 const selectionSchema = z
-  .object({ directory: z.string().min(1).max(4096), filename: z.string().min(6).max(180) })
+  .object({ directory: z.string().min(1).max(4096), filename: z.string().min(4).max(180) })
   .strict()
 
 type Selection = z.infer<typeof selectionSchema>
@@ -63,7 +64,7 @@ export function errno(error: unknown): unknown {
   }
 }
 
-export type TransferExtension = '.html' | '.ontolearn.zip'
+export type TransferExtension = '.html' | '.md' | '.ontolearn.zip'
 
 function safeSelection(value: unknown, extension: TransferExtension): Selection | null {
   const parsed = selectionSchema.safeParse(value)
@@ -281,14 +282,17 @@ export class PreparedTransferFile {
             } else {
               destination = join(parent, selection.filename)
               const prefix =
-                this.extension === '.html' ? '.ontolearn-report-' : '.ontolearn-package-'
+                this.extension === '.ontolearn.zip' ? '.ontolearn-package-' : '.ontolearn-report-'
               const root = await fs.mkdtemp(join(parent, prefix))
+              const stagedFilename =
+                this.extension === '.html'
+                  ? 'report.html'
+                  : this.extension === '.md'
+                    ? 'report.md'
+                    : 'package.ontolearn.zip'
               this.#staging = {
                 root,
-                file: join(
-                  root,
-                  this.extension === '.html' ? 'report.html' : 'package.ontolearn.zip',
-                ),
+                file: join(root, stagedFilename),
               }
               this.#staging.rootIdentity = await fs.lstat(root)
               this.#handle = await fs.open(this.#staging.file, 'wx+', 0o600)
@@ -409,5 +413,12 @@ export class PreparedTransferFile {
 export class PreparedHtmlReportFile extends PreparedTransferFile {
   constructor(projection: unknown) {
     super(Buffer.from(renderPreparedReport(projection), 'utf8'), '.html')
+  }
+}
+
+/** Render same-source Markdown report once before native atomic destination publication. */
+export class PreparedMarkdownReportFile extends PreparedTransferFile {
+  constructor(projection: MarkdownReportProjection) {
+    super(Buffer.from(renderPreparedMarkdownReport(projection), 'utf8'), '.md')
   }
 }
