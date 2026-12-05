@@ -70,6 +70,8 @@ import {
 } from './learning/task-fixture'
 import { QualityWorkspace } from './quality/QualityWorkspace'
 import { ModelPanel } from './ModelPanel'
+import { useStudyChat } from './hooks/useStudyChat'
+import { DeepSeekConfigCard } from './study-chat/DeepSeekConfigCard'
 import { MappingWorkspace } from './mapping/MappingWorkspace'
 import type { WorkspaceStatus } from './mapping/workspace-operation'
 import { ConnectedBehaviorWorkspace } from './behavior/ConnectedBehaviorWorkspace'
@@ -239,6 +241,17 @@ export function App() {
     useState<SourcedAgentArtifact<AgentDraftPlanDTO>>()
   // 递增即要求助手面板重新读取模型就绪与隐私状态。
   const [modelSyncVersion, setModelSyncVersion] = useState(0)
+  const studyChat = useStudyChat()
+  const publicTopicLabels: Record<WorkspaceModule, string> = {
+    ontology: '01 本体构建',
+    mapping: '02 数据映射',
+    query: '03 本体查询',
+    quality: '04 质量与推导',
+    behavior: '05 行为定义',
+    scenario: '06 情景推演',
+    transfer: '08 导出与迁移',
+  }
+  const publicTopicTitle = publicTopicLabels[workspaceModule] ?? '本体学习工作台'
   const agentModeMirror = useRef('')
   const documentNonce = useRef<string | undefined>(undefined)
   const contextSerial = useRef(0)
@@ -2109,7 +2122,7 @@ export function App() {
         )}
 
         {primaryView === 'settings' && (
-          <div className="portal-view" data-testid="portal-settings-view">
+          <div id="model-settings" className="portal-view" data-testid="portal-settings-view">
             <header className="portal-topbar">
               <div className="portal-topbar-left">
                 <button
@@ -2135,12 +2148,21 @@ export function App() {
                 )}
               </div>
             </header>
-            <ModelPanel
-              key={activeProjectId ?? 'no-project'}
-              jobs={tasks?.jobs ?? []}
-              projectId={activeProjectId ?? null}
-              onAgentModelChanged={() => setModelSyncVersion((value) => value + 1)}
-            />
+            <DeepSeekConfigCard controller={studyChat} />
+            <details
+              className="legacy-compat-disclosure"
+              data-testid="legacy-model-panel-disclosure"
+            >
+              <summary className="legacy-compat-summary" data-testid="legacy-model-panel-summary">
+                兼容开发/离线网关设置（W3b 历史兼容 · 默认折叠）
+              </summary>
+              <ModelPanel
+                key={activeProjectId ?? 'no-project'}
+                jobs={tasks?.jobs ?? []}
+                projectId={activeProjectId ?? null}
+                onAgentModelChanged={() => setModelSyncVersion((value) => value + 1)}
+              />
+            </details>
           </div>
         )}
 
@@ -2452,6 +2474,9 @@ export function App() {
                     })
                   }
                   onLocalAction={(action) => runAgentLocalAction(action)}
+                  studyChat={studyChat}
+                  publicTopicTitle={publicTopicTitle}
+                  onOpenSettings={() => setPrimaryView('settings')}
                 />
               </div>
             </div>

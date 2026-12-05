@@ -20,6 +20,21 @@ function take<T>(reply: BridgeResult<T>): T {
   return reply.data
 }
 
+async function openLegacyAgentPanel(page: Page): Promise<void> {
+  await page.getByTestId('rail-tab-agent').click()
+  const disclosure = page.getByTestId('legacy-agent-panel-disclosure')
+  if (!(await disclosure.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await page.getByTestId('legacy-agent-panel-summary').click()
+  }
+}
+
+async function openLegacyModelPanel(page: Page): Promise<void> {
+  const disclosure = page.locator('#model-settings').getByTestId('legacy-model-panel-disclosure')
+  if (!(await disclosure.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await page.locator('#model-settings').getByTestId('legacy-model-panel-summary').click()
+  }
+}
+
 function desktopOptions() {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -145,7 +160,7 @@ test('W3b FR-202/203/400 · G-base 视图、已提交 Turtle 往返、模板草�
       .click()
     const selection = browse.getByRole('article', { name: '选中对象详情' })
     await expect(selection.locator('code')).toHaveText(learning + 'Alarm')
-    await page.getByTestId('rail-tab-agent').click()
+    await openLegacyAgentPanel(page)
     const sidebar = page.getByTestId('agent-panel').getByTestId('agent-sidebar')
     // The sidebar reads its selection from the real getAgentContext reply.
     await expect(sidebar).toContainText('选中对象：' + learning + 'Alarm')
@@ -349,6 +364,7 @@ test('W3b FR-900/800..806/005 and IPC isolation · 本地配置、离线助手�
         .then(take)
 
     await page.getByRole('link', { name: '模型设置', exact: true }).click()
+    await openLegacyModelPanel(page)
     const model = page.locator('#model-settings')
     const modelPanel = model.getByTestId('agent-model-panel')
     const privacy = model.getByLabel('项目模型隐私模式')
@@ -428,7 +444,7 @@ test('W3b FR-900/800..806/005 and IPC isolation · 本地配置、离线助手�
     }
 
     await openWorkspace(page, '本体查询')
-    await page.getByTestId('rail-tab-agent').click()
+    await openLegacyAgentPanel(page)
     const sidebar = page.getByTestId('agent-sidebar')
     await expect(sidebar.getByRole('heading', { name: '导师模式', exact: true })).toBeVisible()
     const actionButtons = sidebar.getByTestId('agent-quick-actions').getByRole('button')
@@ -448,7 +464,7 @@ test('W3b FR-900/800..806/005 and IPC isolation · 本地配置、离线助手�
     await expect(
       page.getByTestId('mentor-panel').getByTestId('mentor-revealed-hint').first(),
     ).toBeVisible()
-    await page.getByTestId('rail-tab-agent').click()
+    await openLegacyAgentPanel(page)
     await expect(sidebar.getByTestId('agent-degraded')).toContainText('当前使用本地功能')
 
     // The renderer disables send in local mode. Exercise the real named bridge too,
@@ -512,6 +528,7 @@ test('W3b FR-900/800..806/005 and IPC isolation · 本地配置、离线助手�
 
     if (process.platform !== 'win32') {
       await page.getByRole('link', { name: '模型设置', exact: true }).click()
+      await openLegacyModelPanel(page)
       await modelPanel
         .getByRole('listitem')
         .filter({ hasText: 'W3b local model' })
@@ -522,7 +539,7 @@ test('W3b FR-900/800..806/005 and IPC isolation · 本地配置、离线助手�
     }
 
     await openWorkspace(page, '本体查询')
-    await page.getByTestId('rail-tab-agent').click()
+    await openLegacyAgentPanel(page)
     const beforeMode = await activeProject(page)
     const toggle = sidebar.getByTestId('agent-mode-toggle')
     await toggle.click()
@@ -555,7 +572,7 @@ test('W3b FR-900/800..806/005 and IPC isolation · 本地配置、离线助手�
     )
     await openWorkspace(restarted, '本体查询')
     await restarted.getByTestId('mentor-panel-toggle').click()
-    await restarted.getByTestId('rail-tab-agent').click()
+    await openLegacyAgentPanel(restarted)
     await expect(
       restarted
         .getByTestId('agent-sidebar')

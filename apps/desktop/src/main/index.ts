@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, Menu, dialog } from 'electron'
+import { app, BrowserWindow, ipcMain, session, Menu, dialog, safeStorage, shell } from 'electron'
 import { createHash } from 'node:crypto'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
@@ -28,6 +28,11 @@ import { installWindowRecovery } from './window-recovery'
 import { installViewNavigation } from './view-navigation'
 import { AgentHostComposition } from './agent/host-composition'
 import { AgentModeStore } from './agent/agent-mode-store'
+import {
+  buildStudyChatEndpoint,
+  createTestSafeStorageAdapter,
+  StudyChatService,
+} from './study-chat/study-chat-service'
 import { registerDesktopIpc } from './desktop-ipc'
 import {
   completePreSupervisorRecoveryChoice,
@@ -56,6 +61,7 @@ app.on('before-quit', (event) => {
   if (quitting) return
   quitting = true
   agents?.refresh(true)
+  studyChat?.close()
   void (async () => {
     const modelShutdown = finishModelShutdown().catch(() => {})
     await ordinary?.dispose().catch(() => {})
@@ -90,6 +96,7 @@ let queries: QueryDefinitionService | undefined
 let projects: ProjectMainlineService | undefined
 let library: LibraryLocationService | undefined
 let agents: AgentHostComposition | undefined
+let studyChat: StudyChatService | undefined
 let models: ModelGatewayService | undefined
 let modelInitialization: Promise<void> | undefined
 let modelCiphertexts: PrivateCiphertextRepository | undefined
@@ -739,6 +746,19 @@ void app.whenReady().then(async () => {
     agents = host
     selectedProjects.source.observe(() => host.refresh())
   }
+  studyChat = await StudyChatService.open({
+    storageDir: join(app.getPath('userData'), 'study-chat'),
+    endpoint: buildStudyChatEndpoint(process.env, app.isPackaged),
+    encryption:
+      !app.isPackaged && Boolean(process.env.ONTOLEARN_STUDY_CHAT_TEST_ENDPOINT?.trim())
+        ? createTestSafeStorageAdapter()
+        : safeStorage,
+    openExternal: (url) => shell.openExternal(url),
+  })
+  if (quitting || quitBarrier) {
+    studyChat.close()
+    return
+  }
   registerDesktopIpc({
     ipcMain,
     trusted,
@@ -749,6 +769,7 @@ void app.whenReady().then(async () => {
     library,
     getModels: () => (quitting || quitBarrier ? undefined : models),
     getAgent: () => (quitting || quitBarrier ? undefined : agents),
+    getStudyChat: () => (quitting || quitBarrier ? undefined : studyChat),
   })
   createWindow()
   // Local startup and recovery do not wait for platform secure storage.

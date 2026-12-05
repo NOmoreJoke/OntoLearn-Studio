@@ -13,6 +13,7 @@ import {
   type DesktopIpcMap,
   type MainlineProjectBridge,
   type QueryConsumerBridge,
+  type StudyChatIpcMap,
 } from '@ontolearn/contracts'
 import type { EngineSupervisor, MainlineReplyReceiver, MainlineReplyReceipt } from './engine'
 import type { TaskService } from './task-service'
@@ -20,6 +21,8 @@ import type { LibraryLocationService } from './library-location-service'
 import { validateModelParams } from '@ontolearn/contracts/v2'
 import { registerAgentIpc } from './agent/agent-ipc'
 import type { AgentHostComposition } from './agent/host-composition'
+import { registerStudyChatIpc } from './study-chat/study-chat-ipc'
+import type { StudyChatService } from './study-chat/study-chat-service'
 import { unavailableModelStatus, type ModelGatewayService } from './model-gateway/model-service'
 
 export type DesktopIpcDependencies = {
@@ -51,6 +54,7 @@ export type DesktopIpcDependencies = {
         Partial<Pick<AgentHostComposition, 'observeDraftPreview' | 'observeDraftConfirmation'>>)
     | undefined
   getModels?: () => Pick<ModelGatewayService, 'handle'> | undefined
+  getStudyChat?: () => StudyChatService | undefined
 }
 
 /** Register the production named routes. Trust is checked before any downstream call. */
@@ -64,6 +68,7 @@ export function registerDesktopIpc({
   library,
   getModels,
   getAgent,
+  getStudyChat,
 }: DesktopIpcDependencies): void {
   const permission = () => ({
     ok: false as const,
@@ -106,6 +111,11 @@ export function registerDesktopIpc({
     switching: () => !!library?.switching,
     blocked: () => !!(projects?.managementBlocked || projects?.restoreBlocked),
   })
+  registerStudyChatIpc({
+    ipcMain,
+    trusted,
+    getStudyChat: () => (library?.switching ? undefined : getStudyChat?.()),
+  })
 
   const wave4Channels = {
     'project:mapping-source-select': true,
@@ -135,7 +145,7 @@ export function registerDesktopIpc({
     'project:transfer-report-export': true,
     'project:transfer-select': true,
   } as const satisfies Partial<Record<DesktopIpcChannel, boolean>>
-  const handlers: Omit<DesktopIpcHandlers, keyof AgentIpcMap> = {
+  const handlers: Omit<DesktopIpcHandlers, keyof AgentIpcMap | keyof StudyChatIpcMap> = {
     'project:mapping-source-select': (args) =>
       projects?.selectMappingSource(args) ?? Promise.resolve(permission()),
     'project:mapping-preview': (args) =>

@@ -192,6 +192,7 @@ test('W9 learning experience: 4-stage portal, Lab 1-6 micro-labs, 04 primer/pill
 
     // Switch right rail to AI 助手 -> verify Agent Harness guardrail bar, then collapse rail -> verify 展开右侧栏
     await page.getByTestId('rail-tab-agent').click()
+    await page.getByTestId('legacy-agent-panel-summary').click()
     await expect(page.getByTestId('agent-harness-rail-bar')).toBeVisible()
     await maybeShot(page, 'w9-1440-studio-04.png')
 

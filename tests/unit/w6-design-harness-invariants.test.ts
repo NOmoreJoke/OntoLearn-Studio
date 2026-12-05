@@ -111,5 +111,33 @@ describe('W6 design harness deterministic guardrails (positive + negative --stdi
     expect(labTsx.stderr).toContain('foundation-labs-no-effect-or-timer')
     expect(labTsx.stderr).toContain('foundation-no-timer')
     expect(labTsx.stderr).toContain('foundation-no-ts-suppress')
+
+    const scCss = runCheck(
+      ['--stdin', 'apps/desktop/src/renderer/src/study-chat/study-chat.css'],
+      '.bad-chat { color: #0f766e; }\n',
+    )
+    expect(scCss.status).toBe(1)
+    expect(scCss.stderr).toContain('no-raw-hex-css')
+
+    const scTsx = runCheck(
+      ['--stdin', 'apps/desktop/src/renderer/src/study-chat/BadStudyChat.tsx'],
+      '// @ts-ignore\nexport function BadStudyChat() { useEffect(() => {}, []); return <div dangerouslySetInnerHTML={{ __html: "x" }} /> }\n',
+    )
+    expect(scTsx.status).toBe(1)
+    expect(scTsx.stderr).toContain('study-chat-no-effect-or-timer')
+    expect(scTsx.stderr).toContain('study-chat-no-ts-suppress')
+    expect(scTsx.stderr).toContain('study-chat-no-raw-html')
+
+    const validScCss = runCheck(
+      ['--stdin', 'apps/desktop/src/renderer/src/study-chat/GoodChat.css'],
+      '.good-chat { color: var(--ink-primary); background: var(--paper-surface); }\n',
+    )
+    expect(validScCss.status).toBe(0)
+
+    const validScTsx = runCheck(
+      ['--stdin', 'apps/desktop/src/renderer/src/study-chat/GoodChat.tsx'],
+      'export function GoodChat() { return <div className="good-chat">ok</div> }\n',
+    )
+    expect(validScTsx.status).toBe(0)
   })
 })
