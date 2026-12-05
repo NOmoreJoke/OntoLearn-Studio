@@ -30,6 +30,9 @@ chips:
 6. **全流程概念微实验室与诚实边界（`InteractiveConceptMicroLab`）**：
    - `00 概念与语义实验室` 内所有专业名词微实验统一采用 **POE 三段式交互（预测 Predict → 拨动开关观察 Observe → 实证解释 Explain）** 与实时图谱反馈，且必须显式附带**引擎边界声明条**，清楚区分“教学微推演（含 OWL 7 特征 / LPG 遍历 / Writeback 断路器 / Agent Harness）”与“本机 `01–04` 生产引擎边界（RDFS + 一阶段规则 + pySHACL）”，严禁误导用户以为生产引擎已开放 OWL DL/RL 推理或外部系统写回。
    - **微实验量化口径与并排高亮约束**：`Lab 3` 固定为 `10 项微实验`（OWL 7 大属性特征 + 3 组共 4 项核心公理对照），进度胶囊严格计数 `x / 10`；当两项微实验并排对照呈现（如 `13C` 同屏对照 `Lab 4` 与 `Lab 5（并排对照）`）时，仅主激活实验标签使用实心主色填充，并排对照标签采用描边次级高亮；实时微图谱节点与对比容器须留足内边距严禁边界溢出，且所有节点/徽标字号 `>= 11px`。
+7. **极简协同学习聊天与单一 DeepSeek 接入（`StudyChatPanel` + `DeepSeekConfigCard`）**：
+   - 右侧 `AI 助手` Tab 默认聚焦极简协同学习对话：**未配置 DeepSeek Key 时展示友好离线就绪卡**（绝不阻塞学习）；已配置时提供多轮纯文本/安全 Markdown 对话气泡、一键「联网查询」开关、默认关闭的「带上当前学习主题」复选框（仅传公开课程/微实验标题，严禁传项目数据）、折叠引用来源列表（外链统一经主进程 `https://` 白名单校验）及单行轻量耗时/Token 回执。
+   - **物理零越权红线**：协同学习对话通道不挂载任何本地项目读写、Diff 或 `ChangeSet` 工具；全局设置中的 `DeepSeekConfigCard` 仅暴露 DeepSeek API Key 输入、连通测试与清除按钮。
 
 ## Why it holds
 
@@ -41,6 +44,7 @@ chips:
 
 ## Where it's used
 
-- `design/prototypes/OntoLearn-Studio-Prototype-v2.pen`（`Component / AppShell`、`11 V2*`、`12 W7*` 与 `13 W9*` `13A`–`13E` 标杆画板）
+- `design/prototypes/OntoLearn-Studio-Prototype-v2.pen`（`Component / AppShell`、`11 V2*`、`12 W7*`、`13 W9*` `13A`–`13E` 与 `14 W10*` 标杆画板）
 - `apps/desktop/src/renderer/src/shell/`（`W6-1` / `W6-2` 创建）
 - `apps/desktop/src/renderer/src/learning/purple-book/` 与 `apps/desktop/src/renderer/src/foundation/labs/`（`W9` 创建）
+- `apps/desktop/src/renderer/src/study-chat/`（`W10` 规划）
