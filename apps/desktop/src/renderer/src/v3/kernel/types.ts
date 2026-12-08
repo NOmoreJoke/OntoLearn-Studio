@@ -21,6 +21,8 @@ export type CsvTable = {
   subtitle: string
   columns: readonly CsvColumnMeta[]
   rows: readonly Record<string, string>[]
+  warnings?: readonly string[]
+  extraCells?: readonly { rowIndex: number; cells: readonly string[] }[]
 }
 
 export type ObjectPropertyCharacteristic = 'Transitive' | 'Symmetric'
@@ -199,6 +201,7 @@ export type ShaclPropertyConstraint = {
   minCount?: number
   maxCount?: number
   datatype?: XsdDatatype
+  unsupportedDatatypeIri?: string
   targetClassLocal?: string
   minInclusive?: number
   maxInclusive?: number
@@ -229,6 +232,8 @@ export type ReasoningOutput = {
   inferredTriples: readonly RdfTriple[]
   allTriples: readonly RdfTriple[]
   rounds: number
+  truncated?: boolean
+  truncationReason?: string
 }
 
 export type ShaclValidationOutput = {

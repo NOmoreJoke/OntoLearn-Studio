@@ -76,7 +76,85 @@ describe('V3 guardrails and curriculum rubrics', () => {
     expect(rawHex.stderr).toContain('no-raw-hex-in-css')
   })
 
-  it('validates Tea Bootcamp initial vs reference curriculum checks', () => {
+  it('rejects Round-2 jargon leaks in UI copy via --stdin while allowing kernel/comments/word-boundaries', () => {
+    const jsxTextLeak = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'stages/BadJargonStage.tsx'],
+      'export const Bad = () => <div>进入 Stage 1：TBox 水合（RDFLib）</div>',
+    )
+    expect(jsxTextLeak.status).toBe(1)
+    expect(jsxTextLeak.stderr).toContain('no-v3-jargon-leak')
+
+    const jsxInterpLeak = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'components/BadBanner.tsx'],
+      'export const Banner = ({ a, b }: { a: string; b: string }) => <span>{a} Stage 1 {b}</span>',
+    )
+    expect(jsxInterpLeak.status).toBe(1)
+    expect(jsxInterpLeak.stderr).toContain('no-v3-jargon-leak')
+
+    const plainConstNameLeak = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'stages/ConstNameLeak.tsx'],
+      'const name = "Stage 1"; export const X = () => <div>{name}</div>',
+    )
+    expect(plainConstNameLeak.status).toBe(1)
+    expect(plainConstNameLeak.stderr).toContain('no-v3-jargon-leak')
+
+    const regexBeforeLeak = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'stages/RegexLeak.tsx'],
+      'const re = /foo\\/bar/g; export const label = "TBox 概念模型";',
+    )
+    expect(regexBeforeLeak.status).toBe(1)
+    expect(regexBeforeLeak.stderr).toContain('no-v3-jargon-leak')
+
+    const uiStringLeak = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'V3StudioApp.tsx'],
+      'export const label = "左侧：Break / Build / Prove 双视角"',
+    )
+    expect(uiStringLeak.status).toBe(1)
+    expect(uiStringLeak.stderr).toContain('no-v3-jargon-leak')
+
+    const internalCodeLeakInUi = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'stages/BadStatus.tsx'],
+      'export const S = () => <span>状态：AUTO_EXECUTED (isExam)</span>',
+    )
+    expect(internalCodeLeakInUi.status).toBe(1)
+    expect(internalCodeLeakInUi.stderr).toContain('no-v3-jargon-leak')
+
+    const hookLeak = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'hooks/BadHook.ts'],
+      'export const msg = "Python RDFLib/pySHACL 内核就绪"',
+    )
+    expect(hookLeak.status).toBe(1)
+    expect(hookLeak.stderr).toContain('no-v3-jargon-leak')
+
+    const allowedCommentEnumAndWords = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'stages/CleanStage.tsx'],
+      [
+        '// Archive note: Stage 1 TBox RDFLib pySHACL',
+        'export const Clean = ({ code }: { code: string }) => {',
+        '  const isBlocked = code === "FORBIDDEN_OPERATION"',
+        '  return <div className="v3-break-banner" data-testid="stage1-break-pk-btn" name="ok">{isBlocked ? "Breakdown Builder Proven" : "正常"}</div>',
+        '}',
+      ].join('\n'),
+    )
+    expect(allowedCommentEnumAndWords.status, allowedCommentEnumAndWords.stderr).toBe(0)
+
+    const allowedKernelIdentifiers = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'kernel/internal.ts'],
+      'export const NOTE = "Stage 1 TBox ABox RDFLib pySHACL FORBIDDEN_OPERATION"',
+    )
+    expect(allowedKernelIdentifiers.status, allowedKernelIdentifiers.stderr).toBe(0)
+  })
+
+  it('validates Tea Bootcamp initial vs reference vs fake/empty mappings', () => {
     const initialRes = evaluateTeaCheck({
       blueprint: TEA_SCENARIO_PACK.initialBlueprint,
       mappings: TEA_SCENARIO_PACK.initialMappings,
@@ -85,6 +163,31 @@ describe('V3 guardrails and curriculum rubrics', () => {
       harnessSpec: TEA_SCENARIO_PACK.harnessSpec,
     })
     expect(initialRes.allPassed).toBe(false)
+
+    const emptyMappingsRes = evaluateTeaCheck({
+      blueprint: TEA_SCENARIO_PACK.referenceBlueprint,
+      mappings: [],
+      shaclShapes: TEA_SCENARIO_PACK.shaclShapes,
+      derivationRules: TEA_SCENARIO_PACK.derivationRules,
+      harnessSpec: TEA_SCENARIO_PACK.harnessSpec,
+    })
+    expect(emptyMappingsRes.allPassed).toBe(false)
+
+    const fakeDummyShapeRes = evaluateTeaCheck({
+      blueprint: TEA_SCENARIO_PACK.referenceBlueprint,
+      mappings: TEA_SCENARIO_PACK.referenceMappings,
+      shaclShapes: [
+        {
+          id: 'DummyShape',
+          targetClassLocal: 'Member',
+          label: 'Dummy',
+          constraints: [{ id: 'd1', pathLocal: 'nonExistent', minCount: 1, message: 'dummy' }],
+        },
+      ],
+      derivationRules: TEA_SCENARIO_PACK.derivationRules,
+      harnessSpec: TEA_SCENARIO_PACK.harnessSpec,
+    })
+    expect(fakeDummyShapeRes.allPassed).toBe(false)
 
     const refRes = evaluateTeaCheck({
       blueprint: TEA_SCENARIO_PACK.referenceBlueprint,
@@ -97,7 +200,7 @@ describe('V3 guardrails and curriculum rubrics', () => {
     expect(refRes.passedCount).toBe(4)
   })
 
-  it('distinguishes incomplete Jinshiyuan initial exam state from complete reference solution', () => {
+  it('distinguishes incomplete/fake Jinshiyuan exam mappings from complete reference solution', () => {
     const initialReport = evaluateJinshiyuanRubric({
       blueprint: JINSHIYUAN_INITIAL_BLUEPRINT,
       mappings: JINSHIYUAN_INITIAL_MAPPINGS,
@@ -106,6 +209,35 @@ describe('V3 guardrails and curriculum rubrics', () => {
       harnessSpec: JINSHIYUAN_HARNESS_SPEC,
     })
     expect(initialReport.allPassed).toBe(false)
+
+    const emptyReport = evaluateJinshiyuanRubric({
+      blueprint: JINSHIYUAN_INITIAL_BLUEPRINT,
+      mappings: [],
+      shaclShapes: JINSHIYUAN_SHACL_SHAPES,
+      derivationRules: JINSHIYUAN_DERIVATION_RULES,
+      harnessSpec: JINSHIYUAN_HARNESS_SPEC,
+    })
+    expect(emptyReport.allPassed).toBe(false)
+
+    // Binding member_nickname as PK on obj_member (even with 0 propertyBindings) MUST fail rubric
+    const nicknameCollisionMappings = JINSHIYUAN_REFERENCE_MAPPINGS.map((m) =>
+      m.sourceTableId === 'obj_member'
+        ? {
+            ...m,
+            primaryKeyColumn: 'member_nickname',
+            propertyBindings: [],
+            linkBindings: [],
+          }
+        : m,
+    )
+    const nicknameReport = evaluateJinshiyuanRubric({
+      blueprint: JINSHIYUAN_INITIAL_BLUEPRINT,
+      mappings: nicknameCollisionMappings,
+      shaclShapes: JINSHIYUAN_SHACL_SHAPES,
+      derivationRules: JINSHIYUAN_DERIVATION_RULES,
+      harnessSpec: JINSHIYUAN_HARNESS_SPEC,
+    })
+    expect(nicknameReport.allPassed).toBe(false)
 
     const refReport = evaluateJinshiyuanRubric({
       blueprint: JINSHIYUAN_INITIAL_BLUEPRINT,

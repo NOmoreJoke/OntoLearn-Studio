@@ -1,6 +1,7 @@
-import { useState, type ChangeEvent, type JSX } from 'react'
+import { useState, type ChangeEvent, type DragEvent, type JSX } from 'react'
 import { parseCsvText } from '../kernel/csv-parser'
 import type { CsvTable } from '../kernel/types'
+import { readSpreadsheetFile } from './V3FreeStudioView'
 import { V3Icon } from './V3Icon'
 
 interface V3CsvImportModalProps {
@@ -20,13 +21,32 @@ export function V3CsvImportModal({
   onImportTable,
 }: V3CsvImportModalProps): JSX.Element | null {
   const [tableId, setTableId] = useState('custom_business_table')
-  const [title, setTitle] = useState('自定义业务明细表')
+  const [title, setTitle] = useState('经销商发货明细表.csv')
   const [csvText, setCsvText] = useState(SAMPLE_CSV)
   const [switchTrack, setSwitchTrack] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [fileLoading, setFileLoading] = useState(false)
+  const [fileReadError, setFileReadError] = useState<string | null>(null)
+  const [isDragOver, setIsDragOver] = useState(false)
 
   if (!open) {
     return null
+  }
+
+  const loadFile = async (file: File): Promise<void> => {
+    setFileLoading(true)
+    setFileReadError(null)
+    setError(null)
+    try {
+      const result = await readSpreadsheetFile(file)
+      setTableId(result.tableId)
+      setTitle(result.title)
+      setCsvText(result.text)
+    } catch {
+      setFileReadError('文件读取失败，请检查文件权限或重新选择')
+    } finally {
+      setFileLoading(false)
+    }
   }
 
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>): void => {
@@ -34,21 +54,31 @@ export function V3CsvImportModal({
     if (!file) {
       return
     }
-    const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_]/g, '_') || 'imported'
-    setTableId(cleanName)
-    setTitle(file.name)
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setCsvText(reader.result)
-        setError(null)
-      }
+    void loadFile(file)
+  }
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>): void => {
+    event.preventDefault()
+    if (!isDragOver) {
+      setIsDragOver(true)
     }
-    reader.readAsText(file, 'utf-8')
+  }
+
+  const handleDragLeave = (): void => {
+    setIsDragOver(false)
+  }
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>): void => {
+    event.preventDefault()
+    setIsDragOver(false)
+    const file = event.dataTransfer.files?.[0]
+    if (file) {
+      void loadFile(file)
+    }
   }
 
   const handleConfirmImport = (): void => {
-    const parsed = parseCsvText(csvText, tableId, title, '用户导入业务 CSV')
+    const parsed = parseCsvText(csvText, tableId, title, '用户导入业务表格')
     if (!parsed.ok) {
       setError(parsed.error)
       return
@@ -59,21 +89,18 @@ export function V3CsvImportModal({
   }
 
   const previewResult = parseCsvText(csvText, tableId, title, '预览')
+  const extraRowCount = previewResult.ok ? (previewResult.table.extraCells?.length ?? 0) : 0
+  const hasWarnings = previewResult.ok && (previewResult.warnings.length > 0 || extraRowCount > 0)
 
   return (
-    <div
-      className="v3-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="导入真实 CSV 业务表"
-    >
+    <div className="v3-modal-backdrop" role="dialog" aria-modal="true" aria-label="导入业务表格">
       <div className="v3-modal-panel" data-testid="v3-csv-import-modal">
         <div className="v3-modal-header">
           <div>
-            <strong>导入真实 CSV / TSV 业务表（进入自由建模或当前工作区）</strong>
+            <strong>导入你自己的业务表格（Excel 另存为 CSV 或 TSV 即可）</strong>
             <p className="v3-muted-text">
-              支持 RFC-4180 CSV（逗号或 Tab 分隔），导入后可直接完成字段级解剖并生成 5
-              套标准交付代码。
+              支持常见逗号或制表符文件（自动兼容中文编码），导入后可直接拆解字段角色并同步生成 5
+              份标准交付文件。
             </p>
           </div>
           <button type="button" className="v3-btn-ghost" onClick={onClose} aria-label="关闭">
@@ -82,9 +109,33 @@ export function V3CsvImportModal({
         </div>
 
         <div className="v3-modal-body v3-stack-md">
+          <div
+            className={`v3-dropzone ${isDragOver ? 'is-drag-over' : ''}`}
+            data-testid="csv-import-dropzone"
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            <span className="v3-small-copy">
+              把 .csv / .tsv 文件拖入此处，或使用下方文件选择按钮
+            </span>
+          </div>
+
+          {fileLoading ? (
+            <div className="v3-alert is-info" data-testid="csv-import-loading">
+              正在读取表格文件…
+            </div>
+          ) : null}
+
+          {fileReadError ? (
+            <div className="v3-alert is-danger" data-testid="csv-import-file-error">
+              {fileReadError}
+            </div>
+          ) : null}
+
           <div className="v3-form-grid">
             <label className="v3-field">
-              <span>表标识 (Table ID)</span>
+              <span>表格英文代号</span>
               <input
                 type="text"
                 className="v3-input"
@@ -94,7 +145,7 @@ export function V3CsvImportModal({
               />
             </label>
             <label className="v3-field">
-              <span>业务显示名</span>
+              <span>业务显示名称</span>
               <input
                 type="text"
                 className="v3-input"
@@ -104,7 +155,7 @@ export function V3CsvImportModal({
               />
             </label>
             <label className="v3-field">
-              <span>从本地选择 .csv / .tsv 文件</span>
+              <span>从电脑选择 .csv / .tsv 文件</span>
               <input
                 type="file"
                 accept=".csv,.tsv,.txt"
@@ -115,26 +166,69 @@ export function V3CsvImportModal({
             </label>
           </div>
 
-          <label className="v3-field">
-            <span>CSV 原始内容（可直接编辑）</span>
+          <div className="v3-field">
+            <div className="v3-field-header-row">
+              <span>表格原始内容（可直接编辑或粘贴）</span>
+              <button
+                type="button"
+                className="v3-btn-ghost"
+                disabled={!csvText.trim()}
+                onClick={() => {
+                  setCsvText('')
+                  setError(null)
+                  setFileReadError(null)
+                }}
+              >
+                清空重填
+              </button>
+            </div>
             <textarea
               className="v3-code-editor"
               rows={7}
               data-testid="csv-import-textarea"
               value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
+              onChange={(e) => {
+                setCsvText(e.target.value)
+                setError(null)
+              }}
             />
-          </label>
+          </div>
 
           {error ? (
             <div className="v3-alert is-danger" data-testid="csv-import-error">
               {error}
             </div>
+          ) : !csvText.trim() ? (
+            <div className="v3-empty-state">
+              <p className="v3-small-copy">请粘贴带表头的表格内容或选择本地文件。</p>
+              <button
+                type="button"
+                className="v3-btn-secondary"
+                onClick={() => setCsvText(SAMPLE_CSV)}
+              >
+                填入示例发货表
+              </button>
+            </div>
           ) : previewResult.ok ? (
-            <div className="v3-alert is-info" data-testid="csv-import-preview">
-              解析预览通过：识别到 {previewResult.table.columns.length} 列（
-              {previewResult.table.columns.map((c) => c.key).join(', ')}），共{' '}
-              {previewResult.table.rows.length} 行记录。
+            <div className="v3-stack-xs">
+              <div className="v3-alert is-info" data-testid="csv-import-preview">
+                表格格式检查通过：识别到 {previewResult.table.columns.length} 个业务列（
+                {previewResult.table.columns.map((c) => c.key).join(', ')}），共{' '}
+                {previewResult.table.rows.length} 条记录。
+              </div>
+              {hasWarnings ? (
+                <div className="v3-alert is-warning" data-testid="csv-import-warnings">
+                  <strong>表格格式自动整理提醒：</strong>
+                  <ul className="v3-warning-list">
+                    {previewResult.warnings.map((warn, idx) => (
+                      <li key={idx}>{warn}</li>
+                    ))}
+                    {extraRowCount > 0 ? (
+                      <li>共有 {extraRowCount} 行包含超出表头的额外列数据，系统已安全保留。</li>
+                    ) : null}
+                  </ul>
+                </div>
+              ) : null}
             </div>
           ) : (
             <div className="v3-alert is-warning">{previewResult.error}</div>
@@ -146,7 +240,7 @@ export function V3CsvImportModal({
               checked={switchTrack}
               onChange={(e) => setSwitchTrack(e.target.checked)}
             />
-            <span>导入后切换到“自由建表 · CSV Studio”独立建模</span>
+            <span>导入后切换到“自由建表 · 导入 Excel”路线开始拆解</span>
           </label>
         </div>
 
@@ -160,7 +254,7 @@ export function V3CsvImportModal({
             data-testid="csv-import-confirm-btn"
             onClick={handleConfirmImport}
           >
-            确认导入并开始解剖
+            确认导入并开始第 1 步
           </button>
         </div>
       </div>

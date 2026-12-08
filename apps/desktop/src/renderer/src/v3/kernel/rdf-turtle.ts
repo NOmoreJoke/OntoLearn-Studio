@@ -29,38 +29,171 @@ export const OWL_TRANSITIVE_PROPERTY = `${OWL_NS}TransitiveProperty`
 export const OWL_SYMMETRIC_PROPERTY = `${OWL_NS}SymmetricProperty`
 export const OWL_INVERSE_OF = `${OWL_NS}inverseOf`
 
+const RESERVED_JS_KEYS = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'valueOf',
+  'hasOwnProperty',
+  'isPrototypeOf',
+  'propertyIsEnumerable',
+  'toLocaleString',
+])
+
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= input.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(16).padStart(8, '0')
+}
+
 export function xsdIri(datatype: XsdDatatype): string {
   return `${XSD_NS}${datatype}`
 }
 
-export function xsdFromIri(iri: string): XsdDatatype {
+export function parseKnownXsdDatatype(iri: string): XsdDatatype | null {
   const local = iri.startsWith(XSD_NS) ? iri.slice(XSD_NS.length) : iri
-  if (local === 'decimal' || local === 'integer' || local === 'boolean' || local === 'dateTime') {
+  if (
+    local === 'string' ||
+    local === 'decimal' ||
+    local === 'integer' ||
+    local === 'boolean' ||
+    local === 'dateTime'
+  ) {
     return local
   }
-  return 'string'
+  return null
+}
+
+export function xsdFromIri(iri: string): XsdDatatype {
+  return parseKnownXsdDatatype(iri) ?? 'string'
 }
 
 export function sanitizeLocalIdentifier(raw: string, fallback = 'Item'): string {
-  const cleaned = raw.trim().replace(/[^A-Za-z0-9_-]+/g, '_')
-  if (!cleaned) return fallback
-  return /^[A-Za-z_]/.test(cleaned) ? cleaned : `C_${cleaned}`
+  const trimmed = raw.trim()
+  if (!trimmed) return fallback
+
+  if (RESERVED_JS_KEYS.has(trimmed)) {
+    const base = trimmed.replace(/^_+/, '') || 'key'
+    return `K_${base}_${fnv1aHex(trimmed)}`
+  }
+
+  if (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(trimmed)) {
+    return trimmed
+  }
+
+  const hadDisallowed = /[^A-Za-z0-9_-]/.test(trimmed)
+  const asciiPart = trimmed.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '')
+  const suffix = hadDisallowed ? `_${fnv1aHex(trimmed)}` : ''
+  const combined = asciiPart ? `${asciiPart}${suffix}` : `Id_${fnv1aHex(trimmed)}`
+  const prefixed = /^[A-Za-z_]/.test(combined) ? combined : `C_${combined}`
+
+  if (RESERVED_JS_KEYS.has(prefixed)) {
+    return `K_${prefixed.replace(/^_+/, '')}`
+  }
+  return prefixed
+}
+
+function isForbiddenIriChar(ch: string, code: number): boolean {
+  return code <= 0x20 || code === 0x7f || '<>"{}|^`\\'.includes(ch)
+}
+
+export function sanitizeIriRef(raw: string, fallback = 'urn:ontolearn:v3:biz#'): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return fallback
+  // Prevent breaking out of <...> IRI syntax or injecting whitespace/control chars
+  let cleaned = ''
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]!
+    const code = trimmed.charCodeAt(i)
+    cleaned += isForbiddenIriChar(ch, code) ? encodeURIComponent(ch) : ch
+  }
+  return cleaned || fallback
+}
+
+export function normalizeNamespaceUri(raw: string, fallback = 'urn:ontolearn:v3:biz#'): string {
+  const clean = sanitizeIriRef(raw, fallback)
+  return clean.endsWith('#') || clean.endsWith('/') ? clean : `${clean}#`
+}
+
+export function resolveTermIri(ns: string, local: string, fallback = 'Item'): string {
+  const base = normalizeNamespaceUri(ns)
+  const safeLocal = sanitizeLocalIdentifier(local, fallback)
+  return `${base}${safeLocal}`
+}
+
+function sanitizePrefixName(raw: string, fallback = 'biz'): string {
+  const trimmed = raw.trim()
+  if (!trimmed || RESERVED_JS_KEYS.has(trimmed) || !/^[A-Za-z_][A-Za-z0-9_-]*$/.test(trimmed)) {
+    return sanitizeLocalIdentifier(trimmed, fallback)
+  }
+  return trimmed
 }
 
 export function escapeTurtleString(value: string): string {
-  return value
-    .replaceAll('\\', '\\\\')
-    .replaceAll('"', '\\"')
-    .replaceAll('\n', '\\n')
-    .replaceAll('\r', '\\r')
+  let out = ''
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i]!
+    const code = value.charCodeAt(i)
+    if (ch === '\\') out += '\\\\'
+    else if (ch === '"') out += '\\"'
+    else if (ch === '\n') out += '\\n'
+    else if (ch === '\r') out += '\\r'
+    else if (ch === '\t') out += '\\t'
+    else if (ch === '\b') out += '\\b'
+    else if (ch === '\f') out += '\\f'
+    else if (code < 0x20 || code === 0x7f) {
+      out += `\\u${code.toString(16).toUpperCase().padStart(4, '0')}`
+    } else {
+      out += ch
+    }
+  }
+  return out
 }
 
 export function unescapeTurtleString(value: string): string {
-  return value
-    .replaceAll('\\n', '\n')
-    .replaceAll('\\r', '\r')
-    .replaceAll('\\"', '"')
-    .replaceAll('\\\\', '\\')
+  let out = ''
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i]!
+    if (ch !== '\\' || i + 1 >= value.length) {
+      out += ch
+      continue
+    }
+    const next = value[i + 1]!
+    if (next === 'n') {
+      out += '\n'
+      i += 1
+    } else if (next === 'r') {
+      out += '\r'
+      i += 1
+    } else if (next === 't') {
+      out += '\t'
+      i += 1
+    } else if (next === 'b') {
+      out += '\b'
+      i += 1
+    } else if (next === 'f') {
+      out += '\f'
+      i += 1
+    } else if (next === '"' || next === "'" || next === '\\') {
+      out += next
+      i += 1
+    } else if (next === 'u' && /^[0-9A-Fa-f]{4}/.test(value.slice(i + 2, i + 6))) {
+      out += String.fromCharCode(Number.parseInt(value.slice(i + 2, i + 6), 16))
+      i += 5
+    } else if (next === 'U' && /^[0-9A-Fa-f]{8}/.test(value.slice(i + 2, i + 10))) {
+      const cp = Number.parseInt(value.slice(i + 2, i + 10), 16)
+      out += cp <= 0x10ffff ? String.fromCodePoint(cp) : value.slice(i, i + 10)
+      i += 9
+    } else {
+      out += next
+      i += 1
+    }
+  }
+  return out
 }
 
 export function formatTermForTurtle(
@@ -68,23 +201,29 @@ export function formatTermForTurtle(
   prefixes: Readonly<Record<string, string>>,
 ): string {
   if (term.kind === 'bnode') {
-    return `_:${term.value}`
+    const safeBnode = term.value.replace(/[^A-Za-z0-9_-]+/g, '_') || 'b0'
+    return `_:${safeBnode}`
   }
   if (term.kind === 'iri') {
     if (term.value === RDF_TYPE) return 'a'
     for (const [prefix, ns] of Object.entries(prefixes)) {
-      if (term.value.startsWith(ns)) {
+      if (
+        /^[A-Za-z_][A-Za-z0-9_-]*$/.test(prefix) &&
+        !RESERVED_JS_KEYS.has(prefix) &&
+        term.value.startsWith(ns)
+      ) {
         const local = term.value.slice(ns.length)
-        if (/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(local)) {
+        if (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(local) && !RESERVED_JS_KEYS.has(local)) {
           return `${prefix}:${local}`
         }
       }
     }
-    return `<${term.value}>`
+    return `<${sanitizeIriRef(term.value)}>`
   }
   const escaped = escapeTurtleString(term.value)
   if (term.lang) {
-    return `"${escaped}"@${term.lang}`
+    const safeLang = term.lang.replace(/[^A-Za-z0-9-]+/g, '')
+    if (safeLang) return `"${escaped}"@${safeLang}`
   }
   if (term.datatype && term.datatype !== `${XSD_NS}string`) {
     const dtTerm = formatTermForTurtle({ kind: 'iri', value: term.datatype }, prefixes)
@@ -94,9 +233,10 @@ export function formatTermForTurtle(
 }
 
 export function serializeBlueprintToTurtle(blueprint: OntologyBlueprint): string {
-  const p = blueprint.namespacePrefix
+  const p = sanitizePrefixName(blueprint.namespacePrefix, 'biz')
+  const nsUri = sanitizeIriRef(blueprint.namespaceUri, 'urn:ontolearn:v3:biz#')
   const lines: string[] = [
-    `@prefix ${p}: <${blueprint.namespaceUri}> .`,
+    `@prefix ${p}: <${nsUri}> .`,
     `@prefix rdf: <${RDF_NS}> .`,
     `@prefix rdfs: <${RDFS_NS}> .`,
     `@prefix owl: <${OWL_NS}> .`,
@@ -109,42 +249,51 @@ export function serializeBlueprintToTurtle(blueprint: OntologyBlueprint): string
   ]
 
   for (const cls of blueprint.classes) {
+    const clsLocal = sanitizeLocalIdentifier(cls.localName, 'Class')
     const props: string[] = [`a owl:Class`, `rdfs:label "${escapeTurtleString(cls.label)}"@zh`]
     if (cls.parentLocal) {
-      props.push(`rdfs:subClassOf ${p}:${cls.parentLocal}`)
+      props.push(`rdfs:subClassOf ${p}:${sanitizeLocalIdentifier(cls.parentLocal, 'Entity')}`)
     }
     if (cls.comment) {
       props.push(`rdfs:comment "${escapeTurtleString(cls.comment)}"@zh`)
     }
-    lines.push(`${p}:${cls.localName} ${props.join(' ;\n  ')} .`)
+    if (cls.isEvent) {
+      props.push(`${p}:isEvent true`)
+    }
+    lines.push(`${p}:${clsLocal} ${props.join(' ;\n  ')} .`)
   }
 
   lines.push('', '# === Object Properties (Links) ===')
   for (const prop of blueprint.objectProperties) {
+    const propLocal = sanitizeLocalIdentifier(prop.localName, 'rel')
+    const domainLocal = sanitizeLocalIdentifier(prop.domainLocal, 'Entity')
+    const rangeLocal = sanitizeLocalIdentifier(prop.rangeLocal, 'Entity')
     const types = ['owl:ObjectProperty']
     if (prop.characteristics.includes('Transitive')) types.push('owl:TransitiveProperty')
     if (prop.characteristics.includes('Symmetric')) types.push('owl:SymmetricProperty')
     const clauses = [
       `a ${types.join(', ')}`,
       `rdfs:label "${escapeTurtleString(prop.label)}"@zh`,
-      `rdfs:domain ${p}:${prop.domainLocal}`,
-      `rdfs:range ${p}:${prop.rangeLocal}`,
+      `rdfs:domain ${p}:${domainLocal}`,
+      `rdfs:range ${p}:${rangeLocal}`,
     ]
     if (prop.inverseOf) {
-      clauses.push(`owl:inverseOf ${p}:${prop.inverseOf}`)
+      clauses.push(`owl:inverseOf ${p}:${sanitizeLocalIdentifier(prop.inverseOf, 'inv')}`)
     }
-    lines.push(`${p}:${prop.localName} ${clauses.join(' ;\n  ')} .`)
+    lines.push(`${p}:${propLocal} ${clauses.join(' ;\n  ')} .`)
   }
 
   lines.push('', '# === Datatype Properties (Attributes) ===')
   for (const dp of blueprint.dataProperties) {
+    const dpLocal = sanitizeLocalIdentifier(dp.localName, 'prop')
+    const domainLocal = sanitizeLocalIdentifier(dp.domainLocal, 'Entity')
     const clauses = [
       `a owl:DatatypeProperty`,
       `rdfs:label "${escapeTurtleString(dp.label)}"@zh`,
-      `rdfs:domain ${p}:${dp.domainLocal}`,
+      `rdfs:domain ${p}:${domainLocal}`,
       `rdfs:range xsd:${dp.datatype}`,
     ]
-    lines.push(`${p}:${dp.localName} ${clauses.join(' ;\n  ')} .`)
+    lines.push(`${p}:${dpLocal} ${clauses.join(' ;\n  ')} .`)
   }
 
   return `${lines.join('\n')}\n`
@@ -154,16 +303,22 @@ export function serializeTriplesToTurtle(
   triples: readonly RdfTriple[],
   prefixes: Readonly<Record<string, string>>,
 ): string {
-  const header = Object.entries(prefixes)
-    .map(([prefix, uri]) => `@prefix ${prefix}: <${uri}> .`)
-    .join('\n')
+  const safePrefixes: Record<string, string> = Object.create(null)
+  const headerLines: string[] = []
+  for (const [rawPrefix, rawUri] of Object.entries(prefixes)) {
+    const prefix = sanitizePrefixName(rawPrefix, 'ns')
+    const uri = sanitizeIriRef(rawUri)
+    safePrefixes[prefix] = uri
+    headerLines.push(`@prefix ${prefix}: <${uri}> .`)
+  }
+  const header = headerLines.join('\n')
   const body = triples.map((t) => {
-    const s = formatTermForTurtle(t.subject, prefixes)
+    const s = formatTermForTurtle(t.subject, safePrefixes)
     const p =
       t.predicate.kind === 'iri' && t.predicate.value === RDF_TYPE
         ? 'a'
-        : formatTermForTurtle(t.predicate, prefixes)
-    const o = formatTermForTurtle(t.object, prefixes)
+        : formatTermForTurtle(t.predicate, safePrefixes)
+    const o = formatTermForTurtle(t.object, safePrefixes)
     return `${s} ${p} ${o} .`
   })
   return `${header}\n\n${body.join('\n')}\n`
@@ -183,7 +338,8 @@ type Token =
 
 function tokenizeTurtle(
   input: string,
-): { ok: true; tokens: Token[] } | { ok: false; line: number; message: string } {
+):
+  { ok: true; tokens: Token[]; totalLines: number } | { ok: false; line: number; message: string } {
   const tokens: Token[] = []
   let line = 1
   let i = 0
@@ -217,7 +373,6 @@ function tokenizeTurtle(
       ch === '(' ||
       ch === ')'
     ) {
-      // Check if '.' starts a negative/positive decimal? Only '.' alone is punct when not followed by digit
       if (ch === '.' && i + 1 < input.length && /\d/.test(input[i + 1]!)) {
         // fall through to number
       } else {
@@ -228,14 +383,30 @@ function tokenizeTurtle(
     }
     if (ch === '<') {
       const end = input.indexOf('>', i + 1)
-      if (end === -1 || input.slice(i + 1, end).includes('\n')) {
+      if (end === -1) {
         return { ok: false, line, message: '未闭合的尖括号 IRI <...>。' }
       }
-      tokens.push({ kind: 'iri', value: input.slice(i + 1, end), line })
+      const rawIri = input.slice(i + 1, end)
+      let badIriChar = false
+      for (let k = 0; k < rawIri.length; k += 1) {
+        if (isForbiddenIriChar(rawIri[k]!, rawIri.charCodeAt(k))) {
+          badIriChar = true
+          break
+        }
+      }
+      if (badIriChar) {
+        return {
+          ok: false,
+          line,
+          message: `第 ${line} 行 IRI <...> 中包含非法空白、换行或注入字符。`,
+        }
+      }
+      tokens.push({ kind: 'iri', value: rawIri, line })
       i = end + 1
       continue
     }
     if (ch === '"') {
+      const startLine = line
       let j = i + 1
       let buf = ''
       let closed = false
@@ -244,11 +415,37 @@ function tokenizeTurtle(
         if (c === '\\') {
           const next = input[j + 1]
           if (next === undefined) break
-          if (next === 'n') buf += '\n'
-          else if (next === 'r') buf += '\r'
-          else if (next === 't') buf += '\t'
-          else buf += next
-          j += 2
+          if (next === 'n') {
+            buf += '\n'
+            j += 2
+          } else if (next === 'r') {
+            buf += '\r'
+            j += 2
+          } else if (next === 't') {
+            buf += '\t'
+            j += 2
+          } else if (next === 'b') {
+            buf += '\b'
+            j += 2
+          } else if (next === 'f') {
+            buf += '\f'
+            j += 2
+          } else if (next === '"' || next === "'" || next === '\\') {
+            buf += next
+            j += 2
+          } else if (next === 'u' && /^[0-9A-Fa-f]{4}/.test(input.slice(j + 2, j + 6))) {
+            buf += String.fromCharCode(Number.parseInt(input.slice(j + 2, j + 6), 16))
+            j += 6
+          } else if (next === 'U' && /^[0-9A-Fa-f]{8}/.test(input.slice(j + 2, j + 10))) {
+            const cp = Number.parseInt(input.slice(j + 2, j + 10), 16)
+            if (cp > 0x10ffff) {
+              return { ok: false, line, message: `第 ${line} 行 Unicode 转义超出合法范围。` }
+            }
+            buf += String.fromCodePoint(cp)
+            j += 10
+          } else {
+            return { ok: false, line, message: `第 ${line} 行字符串包含未知转义 "\\${next}"。` }
+          }
           continue
         }
         if (c === '"') {
@@ -261,9 +458,9 @@ function tokenizeTurtle(
         j += 1
       }
       if (!closed) {
-        return { ok: false, line, message: '存在未闭合的字符串字面量 "..."。' }
+        return { ok: false, line: startLine, message: '存在未闭合的字符串字面量 "..."。' }
       }
-      tokens.push({ kind: 'string', value: buf, line })
+      tokens.push({ kind: 'string', value: buf, line: startLine })
       i = j
       continue
     }
@@ -327,10 +524,18 @@ function tokenizeTurtle(
       }
       const colon = raw.indexOf(':')
       if (colon !== -1) {
+        const prefix = raw.slice(0, colon)
+        const local = raw.slice(colon + 1)
+        if (local.endsWith('.')) {
+          const trimmedLocal = local.slice(0, -1)
+          tokens.push({ kind: 'pname', prefix, local: trimmedLocal, line })
+          i += raw.length - 1
+          continue
+        }
         tokens.push({
           kind: 'pname',
-          prefix: raw.slice(0, colon),
-          local: raw.slice(colon + 1),
+          prefix,
+          local,
           line,
         })
         i += raw.length
@@ -344,14 +549,20 @@ function tokenizeTurtle(
     }
     if (ch === ':') {
       const m = /^:([A-Za-z0-9_.-]*)/.exec(input.slice(i))
-      tokens.push({ kind: 'pname', prefix: '', local: m?.[1] ?? '', line })
-      i += m?.[0].length ?? 1
+      let local = m?.[1] ?? ''
+      let len = m?.[0].length ?? 1
+      if (local.endsWith('.')) {
+        local = local.slice(0, -1)
+        len -= 1
+      }
+      tokens.push({ kind: 'pname', prefix: '', local, line })
+      i += len
       continue
     }
     return { ok: false, line, message: `第 ${line} 行出现非法字符 "${ch}"。` }
   }
 
-  return { ok: true, tokens }
+  return { ok: true, tokens, totalLines: line }
 }
 
 export function parseTurtleToTriples(
@@ -362,11 +573,13 @@ export function parseTurtleToTriples(
   const lexed = tokenizeTurtle(turtleText)
   if (!lexed.ok) return lexed
 
+  const totalLines = lexed.totalLines
   const tokens = lexed.tokens
-  const prefixes: Record<string, string> = {}
+  const prefixes = Object.create(null) as Record<string, string>
   const triples: RdfTriple[] = []
   let idx = 0
   let bnodeSeq = 0
+  let lastLine = 1
 
   function peek(): Token | undefined {
     return tokens[idx]
@@ -376,20 +589,23 @@ export function parseTurtleToTriples(
   }
   function next(): Token | undefined {
     const t = tokens[idx]
+    if (t) lastLine = t.line
     idx += 1
     return t
   }
+  function eofLine(): number {
+    return tokens.length > 0 ? lastLine : totalLines
+  }
   function resolvePname(prefix: string, local: string, line: number): string {
-    const ns = prefixes[prefix]
-    if (!ns) {
+    if (!Object.hasOwn(prefixes, prefix)) {
       throw Object.assign(new Error(`未声明的前缀 "${prefix}:"`), { line })
     }
-    return `${ns}${local}`
+    return `${prefixes[prefix]}${local}`
   }
 
   function parseIriRef(): string {
     const t = next()
-    if (!t) throw Object.assign(new Error('意外的文档结束，期望 IRI。'), { line: 1 })
+    if (!t) throw Object.assign(new Error('意外的文档结束，期望 IRI。'), { line: eofLine() })
     if (t.kind === 'iri') return t.value
     if (t.kind === 'pname') return resolvePname(t.prefix, t.local, t.line)
     throw Object.assign(new Error(`期望 IRI 或前缀名`), { line: t.line })
@@ -397,7 +613,7 @@ export function parseTurtleToTriples(
 
   function parsePredicate(): RdfTerm {
     const t = peek()
-    if (!t) throw Object.assign(new Error('意外的文档结束，期望谓语。'), { line: 1 })
+    if (!t) throw Object.assign(new Error('意外的文档结束，期望谓语。'), { line: eofLine() })
     if (t.kind === 'a') {
       next()
       return { kind: 'iri', value: RDF_TYPE }
@@ -407,7 +623,7 @@ export function parseTurtleToTriples(
 
   function parseObject(): RdfTerm {
     const t = peek()
-    if (!t) throw Object.assign(new Error('意外的文档结束，期望宾语。'), { line: 1 })
+    if (!t) throw Object.assign(new Error('意外的文档结束，期望宾语。'), { line: eofLine() })
     if (t.kind === 'iri' || t.kind === 'pname') {
       return { kind: 'iri', value: parseIriRef() }
     }
@@ -449,7 +665,7 @@ export function parseTurtleToTriples(
       const close = next()
       if (!close || close.kind !== 'punct' || close.value !== ']') {
         throw Object.assign(new Error('空白节点列表缺少闭合 "]"。'), {
-          line: close?.line ?? t.line,
+          line: close?.line ?? eofLine(),
         })
       }
       return bnode
@@ -462,7 +678,9 @@ export function parseTurtleToTriples(
       }
       const close = next()
       if (!close || close.kind !== 'punct' || close.value !== ')') {
-        throw Object.assign(new Error('RDF 列表缺少闭合 ")"。'), { line: close?.line ?? t.line })
+        throw Object.assign(new Error('RDF 列表缺少闭合 ")"。'), {
+          line: close?.line ?? eofLine(),
+        })
       }
       if (items.length === 0) return { kind: 'iri', value: `${RDF_NS}nil` }
       const head: RdfTerm = { kind: 'bnode', value: `list_${++bnodeSeq}` }
@@ -565,7 +783,7 @@ export function parseTurtleToTriples(
       if (!endDot || endDot.kind !== 'punct' || endDot.value !== '.') {
         return {
           ok: false,
-          line: endDot?.line ?? t.line,
+          line: endDot?.line ?? eofLine(),
           message: 'Turtle 三元组语句必须以 "." 结束。',
         }
       }
@@ -574,7 +792,7 @@ export function parseTurtleToTriples(
     const line =
       typeof err === 'object' && err !== null && 'line' in err && typeof err.line === 'number'
         ? err.line
-        : 1
+        : eofLine()
     return {
       ok: false,
       line,
@@ -703,9 +921,19 @@ export function parseTurtleToBlueprint(
       if (pred === RDFS_LABEL && t.object.kind === 'literal') {
         classMap.set(local, { ...cur, label: t.object.value })
       } else if (pred === RDFS_SUBCLASS_OF && t.object.kind === 'iri') {
-        classMap.set(local, { ...cur, parentLocal: localOf(t.object.value) })
+        const parentLocal = localOf(t.object.value)
+        if (parentLocal !== local) {
+          classMap.set(local, { ...cur, parentLocal })
+        }
       } else if (pred === RDFS_COMMENT && t.object.kind === 'literal') {
         classMap.set(local, { ...cur, comment: t.object.value })
+      } else if (
+        (pred === `${namespaceUri}isEvent` ||
+          pred.endsWith('#isEvent') ||
+          pred.endsWith('/isEvent')) &&
+        t.object.kind === 'literal'
+      ) {
+        classMap.set(local, { ...cur, isEvent: t.object.value === 'true' })
       }
     } else if (objPropMap.has(local)) {
       const cur = objPropMap.get(local)!
@@ -716,7 +944,10 @@ export function parseTurtleToBlueprint(
       } else if (pred === RDFS_RANGE && t.object.kind === 'iri') {
         objPropMap.set(local, { ...cur, rangeLocal: localOf(t.object.value) })
       } else if (pred === OWL_INVERSE_OF && t.object.kind === 'iri') {
-        objPropMap.set(local, { ...cur, inverseOf: localOf(t.object.value) })
+        const invLocal = localOf(t.object.value)
+        if (invLocal !== local) {
+          objPropMap.set(local, { ...cur, inverseOf: invLocal })
+        }
       }
     } else if (dataPropMap.has(local)) {
       const cur = dataPropMap.get(local)!

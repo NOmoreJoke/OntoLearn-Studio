@@ -39,7 +39,7 @@ export function useEngineHealth(): EngineHealthDisplayState {
   const [engineVersion, setEngineVersion] = useState<string | null>(null)
   const [protocolVersion, setProtocolVersion] = useState<number | null>(null)
   const [detail, setDetail] = useState<string>(
-    hasBridge ? '正在核对本地语义内核状态' : '浏览器预览模式 · 使用内置确定性 TS 内核',
+    hasBridge ? '正在核对本地语义内核状态' : '浏览器预览模式 · 使用本地内置语义内核',
   )
 
   const applyResponse = useCallback((res: PreloadHealthResponse) => {
@@ -47,14 +47,12 @@ export function useEngineHealth(): EngineHealthDisplayState {
       setStatus('connected')
       setEngineVersion(res.data.engineVersion)
       setProtocolVersion(res.data.protocolVersion ?? 2)
-      setDetail(`Python RDFLib/pySHACL 内核就绪 (${res.data.engineVersion})`)
+      setDetail(`本地语义内核就绪（v${res.data.engineVersion}）`)
     } else {
       setStatus('offline')
       setEngineVersion(null)
       setProtocolVersion(null)
-      setDetail(
-        res.error?.code ? `内核受限 (${res.error.code}) · TS 确定性内核接管` : 'TS 确定性内核接管',
-      )
+      setDetail('本地语义内核暂未响应，已切换离线模式')
     }
   }, [])
 
@@ -68,13 +66,13 @@ export function useEngineHealth(): EngineHealthDisplayState {
   const refresh = useCallback(() => {
     const getter = getHealthGetter()
     if (!getter) {
-      applyOffline('浏览器预览模式 · 使用内置确定性 TS 内核')
+      applyOffline('浏览器预览模式 · 使用本地内置语义内核')
       return
     }
     setStatus('checking')
     void getter()
       .then(applyResponse)
-      .catch(() => applyOffline('内核未响应 · 使用 TS 确定性内核'))
+      .catch(() => applyOffline('本地语义内核暂未响应，已切换离线模式'))
   }, [applyOffline, applyResponse])
 
   useEffect(() => {
@@ -91,7 +89,7 @@ export function useEngineHealth(): EngineHealthDisplayState {
       })
       .catch(() => {
         if (!cancelled) {
-          applyOffline('内核未响应 · 使用 TS 确定性内核')
+          applyOffline('本地语义内核暂未响应，已切换离线模式')
         }
       })
     return () => {

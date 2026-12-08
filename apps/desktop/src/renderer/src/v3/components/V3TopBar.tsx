@@ -7,9 +7,9 @@ export type WorkbenchPerspective = 'dual' | 'anatomy' | 'engineer'
 
 interface V3TopBarProps {
   track: StudioTrackId
+  isOnboarding: boolean
+  onGoOnboarding: () => void
   onSelectTrack: (track: StudioTrackId) => void
-  perspective: WorkbenchPerspective
-  onSelectPerspective: (perspective: WorkbenchPerspective) => void
   canUndo: boolean
   undoCount: number
   onUndo: () => void
@@ -22,23 +22,17 @@ interface V3TopBarProps {
   rubricSummary: string
 }
 
-const TRACK_OPTIONS: { id: StudioTrackId; label: string; badge: string }[] = [
-  { id: 'tea-bootcamp', label: '训练营 · 知味茶饮', badge: '4表启蒙' },
-  { id: 'jinshiyuan-exam', label: '毕业考核 · 今世缘防窜货', badge: '6表实战' },
-  { id: 'free-studio', label: '自由建表 · CSV Studio', badge: '自定义' },
-]
-
-const PERSPECTIVE_OPTIONS: { id: WorkbenchPerspective; label: string }[] = [
-  { id: 'dual', label: '双视角同屏' },
-  { id: 'anatomy', label: '业务直观解剖' },
-  { id: 'engineer', label: '工程师规范码' },
+const TRACK_OPTIONS: { id: StudioTrackId; label: string }[] = [
+  { id: 'tea-bootcamp', label: '新手带练 · 知味茶饮' },
+  { id: 'jinshiyuan-exam', label: '独立实战 · 今世缘防窜货' },
+  { id: 'free-studio', label: '自由建表 · 导入 Excel' },
 ]
 
 export function V3TopBar({
   track,
+  isOnboarding,
+  onGoOnboarding,
   onSelectTrack,
-  perspective,
-  onSelectPerspective,
   canUndo,
   undoCount,
   onUndo,
@@ -54,21 +48,26 @@ export function V3TopBar({
     <header className="v3-topbar" data-testid="v3-topbar">
       <div className="v3-topbar-row">
         <div className="v3-brand-block">
-          <div className="v3-brand-badge">
-            <V3Icon name="graph" size={16} />
-            <span>OntoLearn V3</span>
-          </div>
-          <div className="v3-brand-copy">
-            <strong>第一性原理 · 本体建模双模态工作室</strong>
-            <span className="v3-muted-text" data-testid="v3-rubric-summary">
-              {rubricSummary}
+          <button
+            type="button"
+            className="v3-brand-home-btn"
+            data-testid="v3-brand-home-btn"
+            aria-label="返回新手导览首页"
+            onClick={onGoOnboarding}
+          >
+            <span className="v3-brand-monogram" aria-hidden="true">
+              知
             </span>
-          </div>
+            <span className="v3-brand-copy">
+              <strong>知爻本体实训台</strong>
+              <span className="v3-muted-text">零基础从业务表格掌握本体建模</span>
+            </span>
+          </button>
         </div>
 
-        <nav className="v3-track-switcher" aria-label="学习轨道与实战模式">
+        <nav className="v3-track-switcher" aria-label="三条实训路线">
           {TRACK_OPTIONS.map((item) => {
-            const active = track === item.id
+            const active = !isOnboarding && track === item.id
             return (
               <button
                 key={item.id}
@@ -79,16 +78,19 @@ export function V3TopBar({
                 onClick={() => onSelectTrack(item.id)}
               >
                 <span>{item.label}</span>
-                <span className="v3-mini-pill">{item.badge}</span>
               </button>
             )
           })}
         </nav>
 
         <div className="v3-topbar-actions">
+          <span className="v3-progress-pill" data-testid="v3-rubric-summary">
+            {rubricSummary}
+          </span>
+
           <button
             type="button"
-            className="v3-btn-ghost"
+            className="v3-btn-ghost v3-engine-pill"
             data-testid="v3-health-badge"
             title={engineHealth.detail}
             onClick={engineHealth.refresh}
@@ -102,84 +104,63 @@ export function V3TopBar({
                     : 'is-muted'
               }`}
             />
-            <span>
-              {engineHealth.status === 'connected'
-                ? `RDFLib ${engineHealth.engineVersion ?? ''}`
-                : 'TS 语义内核'}
-            </span>
+            <span>{engineHealth.status === 'connected' ? '本地引擎已连接' : '本地内核就绪'}</span>
           </button>
+
+          {!isOnboarding ? (
+            <div className="v3-history-compact">
+              <button
+                type="button"
+                className="v3-btn-ghost"
+                data-testid="v3-undo-btn"
+                disabled={!canUndo}
+                title={`撤回上一步 (${undoCount})`}
+                onClick={onUndo}
+              >
+                <V3Icon name="undo" size={14} />
+                <span>撤回{undoCount > 0 ? ` (${undoCount})` : ''}</span>
+              </button>
+              <button
+                type="button"
+                className="v3-btn-ghost"
+                data-testid="v3-reset-track-btn"
+                title="恢复当前路线初始状态"
+                onClick={onResetTrack}
+              >
+                <span>重置</span>
+              </button>
+            </div>
+          ) : null}
 
           <button
             type="button"
-            className="v3-btn-secondary"
+            className="v3-btn-ghost v3-topbar-text-btn"
             data-testid="v3-import-csv-btn"
             onClick={onOpenCsvImport}
           >
             <V3Icon name="upload" size={14} />
-            <span>导入 CSV</span>
+            <span>导入表格</span>
           </button>
 
           <button
             type="button"
-            className="v3-btn-secondary"
+            className="v3-btn-ghost v3-topbar-text-btn"
             data-testid="v3-export-bundle-btn"
             onClick={onOpenExportModal}
           >
             <V3Icon name="download" size={14} />
-            <span>导出 5 件套</span>
+            <span>导出交付包</span>
           </button>
 
           <button
             type="button"
-            className={`v3-btn-secondary ${referenceOpen ? 'is-active' : ''}`}
+            className={`v3-btn-glossary ${referenceOpen ? 'is-active' : ''}`}
             data-testid="v3-toggle-reference-btn"
             aria-expanded={referenceOpen}
             onClick={onToggleReference}
           >
             <V3Icon name="book" size={14} />
-            <span>参考手册</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="v3-subbar-row">
-        <div className="v3-perspective-group" role="group" aria-label="双视角切换">
-          <span className="v3-field-label">表达视角:</span>
-          {PERSPECTIVE_OPTIONS.map((item) => {
-            const active = perspective === item.id
-            return (
-              <button
-                key={item.id}
-                type="button"
-                data-testid={`perspective-${item.id}`}
-                aria-pressed={active}
-                className={`v3-pill-btn ${active ? 'is-active' : ''}`}
-                onClick={() => onSelectPerspective(item.id)}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="v3-history-controls">
-          <button
-            type="button"
-            className="v3-btn-ghost"
-            data-testid="v3-undo-btn"
-            disabled={!canUndo}
-            onClick={onUndo}
-          >
-            <V3Icon name="undo" size={14} />
-            <span>撤回上一步 ({undoCount})</span>
-          </button>
-          <button
-            type="button"
-            className="v3-btn-ghost"
-            data-testid="v3-reset-track-btn"
-            onClick={onResetTrack}
-          >
-            重置当前轨道
+            <span>新手词典</span>
           </button>
         </div>
       </div>

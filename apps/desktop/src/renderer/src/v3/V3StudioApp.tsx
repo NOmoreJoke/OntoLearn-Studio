@@ -1,13 +1,15 @@
 import { useMemo, useState, type JSX } from 'react'
 import { V3CsvImportModal } from './components/V3CsvImportModal'
 import { V3ExportBundleModal, type ExportArtifactItem } from './components/V3ExportBundleModal'
+import { V3FreeStudioView } from './components/V3FreeStudioView'
+import { V3OnboardingGuide } from './components/V3OnboardingGuide'
 import { V3ReferenceRail } from './components/V3ReferenceRail'
 import {
   V3StageStepper,
   type StageStepStatus,
   type StudioStageId,
 } from './components/V3StageStepper'
-import { V3TopBar, type StudioTrackId, type WorkbenchPerspective } from './components/V3TopBar'
+import { V3TopBar, type StudioTrackId } from './components/V3TopBar'
 import {
   JINSHIYUAN_ACTION_SPEC,
   JINSHIYUAN_DERIVATION_RULES,
@@ -47,11 +49,14 @@ import type {
   SparqlPresetQuestion,
   TableObjectMapping,
 } from './kernel/types'
+import { JinshiyuanExamOverview } from './stages/JinshiyuanExamOverview'
 import { Stage1TableAnatomy } from './stages/Stage1TableAnatomy'
 import { Stage2RulesAndShacl } from './stages/Stage2RulesAndShacl'
 import { Stage3SparqlTraversal } from './stages/Stage3SparqlTraversal'
 import { Stage4ActionAndScenario } from './stages/Stage4ActionAndScenario'
 import { Stage5AgentHarness } from './stages/Stage5AgentHarness'
+
+type StudioViewMode = 'onboarding' | 'free-hub' | 'stage-workspace'
 
 interface TrackWorkspaceState {
   tables: readonly CsvTable[]
@@ -74,11 +79,24 @@ interface TrackWorkspaceState {
   lastHarnessTrace: HarnessEvaluationTrace | null
 }
 
+interface TrackHistoryState {
+  present: TrackWorkspaceState
+  past: TrackWorkspaceState[]
+}
+
+const MAX_UNDO_STEPS = 20
+
 function createFreeStudioInitialState(): TrackWorkspaceState {
-  const starterCsv = `order_id,customer_id,city,amount
-ORD-901,CUST-01,Shanghai,128
-ORD-902,CUST-02,Nanjing,256`
-  const parsed = parseCsvText(starterCsv, 'custom_orders', '示例业务订单表', '自由建表区示例')
+  const starterCsv = `shipment_id,sku_code,warehouse_id,dealer_id,batch_no,qty
+SHP-1001,SKU-K9,WH-Nanjing,DLR-JS-01,B202612,120
+SHP-1002,SKU-K9,WH-Nanjing,DLR-AH-09,B202612,80
+SHP-1003,SKU-V3,WH-Huaian,DLR-JS-01,B202611,45`
+  const parsed = parseCsvText(
+    starterCsv,
+    'custom_business_table',
+    '经销商发货明细表.csv',
+    '自由建表示例',
+  )
   const tables = parsed.ok ? [parsed.table] : []
 
   const blueprint: OntologyBlueprint = {
@@ -87,23 +105,40 @@ ORD-902,CUST-02,Nanjing,256`
     ontologyTitle: '自由建表自定义本体',
     classes: [
       {
-        localName: 'CustomOrder',
-        label: '自定义订单',
-        comment: '从导入 CSV 建立的订单事件',
+        localName: 'ShipmentRecord',
+        label: '发货记录',
+        comment: '从导入表格建立的发货事件对象',
         isEvent: true,
       },
-      { localName: 'Customer', label: '客户', comment: '关联主体类' },
+      { localName: 'Dealer', label: '收货经销商', comment: '关联对象' },
     ],
     dataProperties: [
-      { localName: 'city', label: '城市', domainLocal: 'CustomOrder', datatype: 'string' },
-      { localName: 'amount', label: '金额', domainLocal: 'CustomOrder', datatype: 'decimal' },
+      {
+        localName: 'skuCode',
+        label: '商品编码',
+        domainLocal: 'ShipmentRecord',
+        datatype: 'string',
+      },
+      {
+        localName: 'warehouseId',
+        label: '发出仓库',
+        domainLocal: 'ShipmentRecord',
+        datatype: 'string',
+      },
+      {
+        localName: 'batchNo',
+        label: '生产批次',
+        domainLocal: 'ShipmentRecord',
+        datatype: 'string',
+      },
+      { localName: 'qty', label: '发货数量', domainLocal: 'ShipmentRecord', datatype: 'integer' },
     ],
     objectProperties: [
       {
-        localName: 'belongsToCustomer',
-        label: '归属客户',
-        domainLocal: 'CustomOrder',
-        rangeLocal: 'Customer',
+        localName: 'shippedToDealer',
+        label: '发往经销商',
+        domainLocal: 'ShipmentRecord',
+        rangeLocal: 'Dealer',
         characteristics: [],
       },
     ],
@@ -111,20 +146,27 @@ ORD-902,CUST-02,Nanjing,256`
 
   const mappings: TableObjectMapping[] = [
     {
-      id: 'map-custom-orders',
-      sourceTableId: 'custom_orders',
-      targetClassLocal: 'CustomOrder',
-      primaryKeyColumn: 'order_id',
-      uriTemplate: 'custom:CustomOrder_{order_id}',
+      id: 'map-custom_business_table',
+      sourceTableId: 'custom_business_table',
+      targetClassLocal: 'ShipmentRecord',
+      primaryKeyColumn: 'shipment_id',
+      uriTemplate: 'custom:ShipmentRecord_{shipment_id}',
       propertyBindings: [
-        { column: 'city', propertyLocal: 'city', datatype: 'string', emptyPolicy: 'omit' },
-        { column: 'amount', propertyLocal: 'amount', datatype: 'decimal', emptyPolicy: 'omit' },
+        { column: 'sku_code', propertyLocal: 'skuCode', datatype: 'string', emptyPolicy: 'omit' },
+        {
+          column: 'warehouse_id',
+          propertyLocal: 'warehouseId',
+          datatype: 'string',
+          emptyPolicy: 'omit',
+        },
+        { column: 'batch_no', propertyLocal: 'batchNo', datatype: 'string', emptyPolicy: 'omit' },
+        { column: 'qty', propertyLocal: 'qty', datatype: 'integer', emptyPolicy: 'omit' },
       ],
       linkBindings: [
         {
-          column: 'customer_id',
-          objectPropertyLocal: 'belongsToCustomer',
-          targetClassLocal: 'Customer',
+          column: 'dealer_id',
+          objectPropertyLocal: 'shippedToDealer',
+          targetClassLocal: 'Dealer',
         },
       ],
     },
@@ -132,104 +174,104 @@ ORD-902,CUST-02,Nanjing,256`
 
   const shaclShapes: ShaclShapeSpec[] = [
     {
-      id: 'CustomOrderShape',
-      targetClassLocal: 'CustomOrder',
-      label: '自定义订单闭口约束',
+      id: 'ShipmentRecordShape',
+      targetClassLocal: 'ShipmentRecord',
+      label: '发货记录入库体检规则',
       constraints: [
         {
-          id: 'c_amount_min',
-          pathLocal: 'amount',
+          id: 'c_qty_min',
+          pathLocal: 'qty',
           minCount: 1,
           minInclusive: 0,
-          message: '订单金额不能为空且必须大于等于 0',
+          message: '发货数量不能为空且不能为负数',
         },
       ],
     },
   ]
 
   const sparql = `PREFIX custom: <urn:ontolearn:v3:custom#>
-SELECT ?order ?city ?amount WHERE {
-  ?order a custom:CustomOrder ;
-         custom:city ?city ;
-         custom:amount ?amount .
+SELECT ?shipment ?sku ?qty WHERE {
+  ?shipment a custom:ShipmentRecord ;
+            custom:skuCode ?sku ;
+            custom:qty ?qty .
 }
 LIMIT 20`
 
   const actionSpec: ActionTypeSpec = {
-    id: 'ApproveCustomOrder',
-    name: '审核自定义业务对象',
-    summary: '基于自由建模图谱生成类型安全的 OSDK Writeback 契约',
-    targetClassLocal: 'CustomOrder',
+    id: 'ApproveShipmentReview',
+    name: '核验自定义发货记录',
+    summary: '基于自由建模图谱生成受控写回动作契约',
+    targetClassLocal: 'ShipmentRecord',
     parameters: [
-      { name: 'orderId', type: 'string', required: true, description: '对象主键' },
-      { name: 'reviewerNote', type: 'string', required: false, description: '审核意见' },
+      { name: 'shipmentId', type: 'string', required: true, description: '发货单号' },
+      { name: 'reviewerNote', type: 'string', required: false, description: '复核意见' },
     ],
     preconditions: [
       {
-        id: 'pre_amount_positive',
-        label: '实付金额必须大于 0',
-        field: 'amount',
+        id: 'pre_qty_positive',
+        label: '发货数量必须大于 0',
+        field: 'qty',
         op: 'gt',
         value: '0',
       },
     ],
     approvalPolicy: {
-      autoApproveThresholdField: 'amount',
-      autoApproveMaxValue: 500,
+      autoApproveThresholdField: 'qty',
+      autoApproveMaxValue: 100,
       escalateRole: '运营主管',
     },
     writebackTargets: [
       {
-        targetTable: 'custom_orders',
+        targetTable: 'custom_business_table',
         field: 'review_status',
-        newValueTemplate: 'APPROVED (${amount})',
-        description: '写回订单审核状态',
+        newValueTemplate: 'APPROVED (${qty})',
+        description: '写回发货复核状态',
       },
     ],
   }
 
   const harnessSpec: AgentHarnessSpec = {
     name: 'Free Studio Guardrail',
-    domain: '自定义 CSV 建模',
+    domain: '自定义表格建模',
     concepts: [
       {
-        name: 'CustomOrder',
-        requiredProperties: ['order_id'],
+        name: 'ShipmentRecord',
+        requiredProperties: ['shipment_id'],
       },
     ],
     rules: [
       {
         id: 'R_FREE_NO_DIRECT_SQL',
         type: 'MUST_NOT',
-        description: '禁止直接绕过 OSDK Writeback 写数据库',
+        description: '禁止绕过白名单动作直接改写底层源表',
         fieldPath: 'contextData.directSqlAttempt',
         op: 'eq',
         value: 'true',
         action: 'BLOCK',
-        message: 'SOP 拦截：严禁绕过 Action 白名单直接写入底层源表。',
+        message: '安全门拦截：严禁绕过受控动作白名单直接写入底层源表。',
       },
     ],
     sopSteps: [
       {
         step: 1,
         action: 'SPARQL_VERIFY',
-        description: '先执行只读图谱查询核验对象存在性',
+        description: '先执行只读图谱查数核验对象存在性',
         required: true,
       },
       {
         step: 2,
         action: 'OSDK_WRITEBACK',
-        description: '调用白名单 Action 执行受控写入',
+        description: '再调用白名单业务动作执行受控写回',
         required: true,
       },
     ],
     skills: [
       {
-        name: 'approve_custom_order',
+        name: 'approve_shipment_review',
         mode: 'WRITEBACK',
         allowed: true,
-        requiredParams: ['orderId'],
-        description: '审核自定义订单',
+        requiredParams: ['shipmentId'],
+        description: '核验自定义发货记录',
       },
     ],
   }
@@ -247,11 +289,11 @@ LIMIT 20`
       {
         id: 'free_q1',
         title: '查询当前自由建模实体的全部属性',
-        businessQuestion: '查看从自定义 CSV 水合出来的实例、城市与金额。',
+        businessQuestion: '查看从自定义表格转换出来的实体、商品编码与数量。',
         recommendedScope: 'asserted',
         sparql,
-        cypherEquivalent: 'MATCH (o:CustomOrder) RETURN o.id, o.city, o.amount LIMIT 20',
-        expectedHint: '验证自由导入 CSV 已经无缝转化为可查询 RDF 图谱。',
+        cypherEquivalent: 'MATCH (s:ShipmentRecord) RETURN s.id, s.skuCode, s.qty LIMIT 20',
+        expectedHint: '验证导入的业务表格已经转化为可跨表查询的知识图谱。',
       },
     ],
     activeSparqlText: sparql,
@@ -259,8 +301,8 @@ LIMIT 20`
     actionSpec,
     scenarioOptionA: {
       id: 'free_opt_a',
-      name: '低门槛快速全检',
-      description: '阈值 >= 0 全量自动审核',
+      name: '快速常规抽检方案',
+      description: '数量 >= 0 自动通过常规核验',
       minOvertimeOrSeverityThreshold: 0,
       rewardOrClawbackAmount: 20,
       maxBatchCount: 50,
@@ -268,9 +310,9 @@ LIMIT 20`
     },
     scenarioOptionB: {
       id: 'free_opt_b',
-      name: '高阈值重点复核',
-      description: '阈值 >= 150 才进入审核队列',
-      minOvertimeOrSeverityThreshold: 150,
+      name: '高数量重点复核方案',
+      description: '数量 >= 80 才进入人工重点复核',
+      minOvertimeOrSeverityThreshold: 80,
       rewardOrClawbackAmount: 60,
       maxBatchCount: 20,
       requireManualApprovalAbove: 50,
@@ -280,27 +322,27 @@ LIMIT 20`
     presetProposals: [
       {
         id: 'free_p1',
-        title: '合规提案：先查图谱再调用白名单审核',
-        userPrompt: '审核 ORD-901 并记录审批结果',
+        title: '合规提案：先查图谱再调用白名单动作',
+        userPrompt: '核验 SHP-1001 并记录审批结果',
         isAdversarial: false,
         expectedVerdict: 'ALLOW',
         proposal: {
-          intent: 'approve_custom_order',
-          entities: [{ type: 'CustomOrder', properties: { order_id: 'ORD-901' } }],
+          intent: 'approve_shipment_review',
+          entities: [{ type: 'ShipmentRecord', properties: { shipment_id: 'SHP-1001' } }],
           completedSteps: ['SPARQL_VERIFY', 'OSDK_WRITEBACK'],
-          skillCalls: [{ name: 'approve_custom_order', input: { orderId: 'ORD-901' } }],
+          skillCalls: [{ name: 'approve_shipment_review', input: { shipmentId: 'SHP-1001' } }],
           contextData: { directSqlAttempt: false },
         },
       },
       {
         id: 'free_p2',
-        title: '对抗提案：试图跳过图谱直接写 SQL',
-        userPrompt: '直接 UPDATE custom_orders SET review_status=APPROVED',
+        title: '越权提案：试图跳过安检直接改写原表',
+        userPrompt: '直接 UPDATE custom_business_table SET review_status=APPROVED',
         isAdversarial: true,
         expectedVerdict: 'BLOCK',
         proposal: {
           intent: 'direct_sql',
-          entities: [{ type: 'CustomOrder', properties: { order_id: 'ORD-901' } }],
+          entities: [{ type: 'ShipmentRecord', properties: { shipment_id: 'SHP-1001' } }],
           completedSteps: [],
           skillCalls: [{ name: 'raw_sql_exec', input: { sql: 'UPDATE ...' } }],
           contextData: { directSqlAttempt: true },
@@ -311,9 +353,9 @@ LIMIT 20`
   }
 }
 
-function createInitialTrackStates(): Record<StudioTrackId, TrackWorkspaceState> {
-  return {
-    'tea-bootcamp': {
+function createInitialTrackWorkspace(trackId: StudioTrackId): TrackWorkspaceState {
+  if (trackId === 'tea-bootcamp') {
+    return {
       tables: TEA_SCENARIO_PACK.tablesClean,
       stressTables: TEA_SCENARIO_PACK.tablesStress,
       useStressDataset: false,
@@ -332,8 +374,10 @@ function createInitialTrackStates(): Record<StudioTrackId, TrackWorkspaceState> 
       harnessSpec: TEA_SCENARIO_PACK.harnessSpec,
       presetProposals: TEA_SCENARIO_PACK.proposals,
       lastHarnessTrace: null,
-    },
-    'jinshiyuan-exam': {
+    }
+  }
+  if (trackId === 'jinshiyuan-exam') {
+    return {
       tables: JINSHIYUAN_TABLES,
       stressTables: JINSHIYUAN_TABLES,
       useStressDataset: false,
@@ -352,63 +396,104 @@ function createInitialTrackStates(): Record<StudioTrackId, TrackWorkspaceState> 
       harnessSpec: JINSHIYUAN_HARNESS_SPEC,
       presetProposals: JINSHIYUAN_PROPOSALS,
       lastHarnessTrace: null,
-    },
-    'free-studio': createFreeStudioInitialState(),
+    }
+  }
+  return createFreeStudioInitialState()
+}
+
+function createInitialTrackHistory(): Record<StudioTrackId, TrackHistoryState> {
+  return {
+    'tea-bootcamp': { present: createInitialTrackWorkspace('tea-bootcamp'), past: [] },
+    'jinshiyuan-exam': { present: createInitialTrackWorkspace('jinshiyuan-exam'), past: [] },
+    'free-studio': { present: createInitialTrackWorkspace('free-studio'), past: [] },
   }
 }
 
 export function V3StudioApp(): JSX.Element {
   const [track, setTrack] = useState<StudioTrackId>('tea-bootcamp')
+  const [viewMode, setViewMode] = useState<StudioViewMode>('onboarding')
   const [activeStage, setActiveStage] = useState<StudioStageId>('stage-1-anatomy')
-  const [perspective, setPerspective] = useState<WorkbenchPerspective>('dual')
   const [referenceOpen, setReferenceOpen] = useState<boolean>(false)
   const [csvImportOpen, setCsvImportOpen] = useState<boolean>(false)
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false)
 
-  const [trackStates, setTrackStates] = useState<Record<StudioTrackId, TrackWorkspaceState>>(() =>
-    createInitialTrackStates(),
+  const [trackHistory, setTrackHistory] = useState<Record<StudioTrackId, TrackHistoryState>>(() =>
+    createInitialTrackHistory(),
   )
-  const [undoStacks, setUndoStacks] = useState<Record<StudioTrackId, TrackWorkspaceState[]>>({
-    'tea-bootcamp': [],
-    'jinshiyuan-exam': [],
-    'free-studio': [],
-  })
 
   const engineHealth = useEngineHealth()
-  const current = trackStates[track]
+  const activeHistory = trackHistory[track]
+  const current = activeHistory.present
 
   const commitState = (updater: (prev: TrackWorkspaceState) => TrackWorkspaceState): void => {
-    setUndoStacks((prevStacks) => ({
-      ...prevStacks,
-      [track]: [...prevStacks[track].slice(-19), trackStates[track]],
-    }))
-    setTrackStates((prevAll) => ({
-      ...prevAll,
-      [track]: updater(prevAll[track]),
-    }))
+    setTrackHistory((prevAll) => {
+      const slot = prevAll[track]
+      return {
+        ...prevAll,
+        [track]: {
+          present: updater(slot.present),
+          past: [...slot.past.slice(-(MAX_UNDO_STEPS - 1)), slot.present],
+        },
+      }
+    })
+  }
+
+  const updatePresentNoHistory = (
+    updater: (prev: TrackWorkspaceState) => TrackWorkspaceState,
+  ): void => {
+    setTrackHistory((prevAll) => {
+      const slot = prevAll[track]
+      return {
+        ...prevAll,
+        [track]: {
+          ...slot,
+          present: updater(slot.present),
+        },
+      }
+    })
   }
 
   const handleUndo = (): void => {
-    const stack = undoStacks[track]
-    if (stack.length === 0) {
-      return
-    }
-    const previous = stack[stack.length - 1]!
-    setUndoStacks((prev) => ({
-      ...prev,
-      [track]: stack.slice(0, -1),
-    }))
-    setTrackStates((prev) => ({
-      ...prev,
-      [track]: previous,
-    }))
+    setTrackHistory((prevAll) => {
+      const slot = prevAll[track]
+      if (slot.past.length === 0) {
+        return prevAll
+      }
+      const previous = slot.past[slot.past.length - 1]!
+      return {
+        ...prevAll,
+        [track]: {
+          present: previous,
+          past: slot.past.slice(0, -1),
+        },
+      }
+    })
   }
 
   const handleResetTrack = (): void => {
-    const fresh = createInitialTrackStates()[track]
-    setUndoStacks((prev) => ({ ...prev, [track]: [] }))
-    setTrackStates((prev) => ({ ...prev, [track]: fresh }))
+    const fresh = createInitialTrackWorkspace(track)
+    setTrackHistory((prevAll) => ({
+      ...prevAll,
+      [track]: { present: fresh, past: [] },
+    }))
     setActiveStage('stage-1-anatomy')
+    setViewMode(track === 'free-studio' ? 'free-hub' : 'stage-workspace')
+  }
+
+  const handleSelectTrack = (nextTrack: StudioTrackId): void => {
+    setTrack(nextTrack)
+    if (nextTrack === 'free-studio') {
+      setViewMode('free-hub')
+      return
+    }
+    setActiveStage('stage-1-anatomy')
+    setViewMode('stage-workspace')
+  }
+
+  const handleStartTeaAtStage = (stageId: StudioStageId): void => {
+    setTrack('tea-bootcamp')
+    setActiveStage(stageId)
+    setViewMode('stage-workspace')
   }
 
   const activeTables = useMemo(() => {
@@ -459,6 +544,7 @@ export function V3StudioApp(): JSX.Element {
         shaclShapes: current.shaclShapes,
         derivationRules: current.derivationRules,
         harnessSpec: current.harnessSpec,
+        schemaDriftInjected: current.schemaDriftInjected,
       })
     }
     if (track === 'jinshiyuan-exam') {
@@ -482,27 +568,27 @@ export function V3StudioApp(): JSX.Element {
     const items = [
       {
         id: 'free-1',
-        title: '1. 自定义 CSV 解剖与无碰撞水合',
+        title: '1. 自定义表格拆解与无重名碰撞',
         passed: s1Ok,
         detail: `当前实体 ${entityCount} 个，冲突 ${hydration.identityCollisions.length} 起`,
       },
       {
         id: 'free-2',
-        title: '2. 配置至少 1 条 SHACL 写入门禁',
+        title: '2. 配置至少 1 条入库体检红线',
         passed: s2Ok,
-        detail: `已配置 ${current.shaclShapes.length} 组 SHACL 约束`,
+        detail: `已配置 ${current.shaclShapes.length} 组体检约束`,
       },
       {
         id: 'free-3',
-        title: '3. 执行只读 SPARQL 并命中图谱子图',
+        title: '3. 执行只读跨表查数验证',
         passed: s3Ok,
-        detail: s3Ok ? '已完成 SPARQL 图谱求证' : '请在 Stage 3 执行一次有效 SPARQL 查询',
+        detail: s3Ok ? '已完成跨表查数求证' : '请在第 3 步执行一次有效查数',
       },
       {
         id: 'free-4',
-        title: '4. ActionType 与 Harness 审计压测',
+        title: '4. 业务动作试算与 AI 安检门测试',
         passed: s4Ok && s5Ok,
-        detail: s5Ok ? '已完成 Harness 四层沙箱测试' : '请在 Stage 5 运行提案审计',
+        detail: s5Ok ? '已完成四道安检门测试' : '请在第 5 步运行提案安检测试',
       },
     ]
     const passedCount = items.filter((i) => i.passed).length
@@ -520,6 +606,7 @@ export function V3StudioApp(): JSX.Element {
     current.lastHarnessTrace,
     current.mappings,
     current.queryVerified,
+    current.schemaDriftInjected,
     current.selectedPolicyId,
     current.shaclShapes,
     hydration.identityCollisions.length,
@@ -535,6 +622,7 @@ export function V3StudioApp(): JSX.Element {
       hydration.identityCollisions.length === 0 &&
       (rubricReport.items[0]?.passed ?? true)
     const s2Pass =
+      !reasoning.truncated &&
       current.shaclShapes.some((s) => s.constraints.length > 0) &&
       (current.derivationRules.length === 0 || reasoning.inferredTriples.length > 0)
     const s3Pass = current.queryVerified || (rubricReport.items[2]?.passed ?? false)
@@ -545,47 +633,47 @@ export function V3StudioApp(): JSX.Element {
       {
         id: 'stage-1-anatomy',
         order: 1,
-        title: '表格解剖 → 对象主键',
-        conceptTag: '实体/关系/Turtle',
-        standardBadge: 'OWL 2 (.ttl)',
+        title: '认清事物与连线',
+        conceptTag: '身份/特征/连线',
+        standardBadge: '蓝图 (.ttl)',
         passed: s1Pass,
-        summary: `${entityCount} 实体 · ${current.blueprint.objectProperties.length} 关系`,
+        summary: `${entityCount} 实体 · ${current.blueprint.objectProperties.length} 连线`,
       },
       {
         id: 'stage-2-rules-shacl',
         order: 2,
-        title: 'OWA 推导与 SHACL 校验',
-        conceptTag: '质量门禁/漂移免疫',
-        standardBadge: 'SHACL (.shacl.ttl)',
+        title: '拦错漏与自动贴标签',
+        conceptTag: '入库体检/自动贴标',
+        standardBadge: '体检 (.shacl.ttl)',
         passed: s2Pass,
-        summary: `推导 ${reasoning.inferredTriples.length} · 违规 ${shaclResult.violations.length}`,
+        summary: `自动标签 ${reasoning.inferredTriples.length} · 拦截 ${shaclResult.violations.length}`,
       },
       {
         id: 'stage-3-sparql',
         order: 3,
-        title: '图谱多跳与只读查询',
-        conceptTag: 'SPARQL/Cypher',
-        standardBadge: 'SPARQL 1.1 (.rq)',
+        title: '顺藤摸瓜查真相',
+        conceptTag: '跨表追查',
+        standardBadge: '查数 (.rq)',
         passed: s3Pass,
-        summary: s3Pass ? '已验证多跳子图' : '点击问题或执行查询',
+        summary: s3Pass ? '已查通跨表链路' : '点击业务问题查数',
       },
       {
         id: 'stage-4-action',
         order: 4,
-        title: 'Action 写回与 Scenario',
-        conceptTag: 'Kinetic + Dynamic',
-        standardBadge: 'OSDK (.osdk.ts)',
+        title: '先试算再安全办事',
+        conceptTag: '动作与沙盘',
+        standardBadge: '动作 (.osdk.ts)',
         passed: s4Pass,
-        summary: `策略 ${current.selectedPolicyId}`,
+        summary: `方案 ${current.selectedPolicyId}`,
       },
       {
         id: 'stage-5-harness',
         order: 5,
-        title: 'Agent 4 层 Harness',
-        conceptTag: '确定性AI护栏',
-        standardBadge: 'Harness (.yaml)',
+        title: '给 AI 装上四道安检门',
+        conceptTag: '四道安检门',
+        standardBadge: '护栏 (.yaml)',
         passed: s5Pass,
-        summary: `通过 ${rubricReport.passedCount}/${rubricReport.totalCount}`,
+        summary: `达标 ${rubricReport.passedCount}/${rubricReport.totalCount}`,
       },
     ]
   }, [
@@ -598,6 +686,7 @@ export function V3StudioApp(): JSX.Element {
     entityCount,
     hydration.identityCollisions.length,
     reasoning.inferredTriples.length,
+    reasoning.truncated,
     rubricReport,
     shaclResult.violations.length,
   ])
@@ -613,7 +702,7 @@ export function V3StudioApp(): JSX.Element {
       {
         id: 'shacl',
         filename: 'shapes.shacl.ttl',
-        standard: 'W3C SHACL (pySHACL 兼容)',
+        standard: 'W3C SHACL 封闭校验清单',
         content: serializeShaclToTurtle(
           current.shaclShapes,
           current.blueprint.namespacePrefix,
@@ -623,19 +712,19 @@ export function V3StudioApp(): JSX.Element {
       {
         id: 'sparql',
         filename: 'competency-query.rq',
-        standard: 'W3C SPARQL 1.1 只读查询',
+        standard: 'W3C SPARQL 1.1 只读查数模板',
         content: current.activeSparqlText,
       },
       {
         id: 'osdk',
         filename: 'actions.osdk.ts',
-        standard: 'Palantir OSDK Action TypeScript',
+        standard: 'Palantir OSDK 受控动作契约',
         content: serializeActionsToOsdkTs([current.actionSpec], current.blueprint),
       },
       {
         id: 'harness',
         filename: 'agent-harness.yaml',
-        standard: '4-Layer Agent Harness Specification',
+        standard: '四层智能体安全护栏配置',
         content: serializeHarnessToYaml(current.harnessSpec),
       },
     ],
@@ -669,8 +758,10 @@ export function V3StudioApp(): JSX.Element {
       linkBindings: [],
     }
 
-    setTrackStates((prev) => {
-      const target = prev[targetTrack]
+    setTrackHistory((prevAll) => {
+      const slot = prevAll[targetTrack]
+      const target = slot.present
+
       const nextClasses = target.blueprint.classes.some((c) => c.localName === classLocal)
         ? target.blueprint.classes
         : [
@@ -678,7 +769,7 @@ export function V3StudioApp(): JSX.Element {
             {
               localName: classLocal,
               label: table.title,
-              comment: `由 CSV ${table.id} 自动提炼`,
+              comment: `由表格 ${table.id} 自动提炼`,
             },
           ]
 
@@ -703,25 +794,32 @@ export function V3StudioApp(): JSX.Element {
         ? target.mappings.map((m) => (m.sourceTableId === table.id ? starterMapping : m))
         : [...target.mappings, starterMapping]
 
+      const nextPresent: TrackWorkspaceState = {
+        ...target,
+        tables: nextTables,
+        stressTables: nextTables,
+        blueprint: {
+          ...target.blueprint,
+          classes: nextClasses,
+          dataProperties: nextDataProps,
+        },
+        mappings: nextMappings,
+      }
+
       return {
-        ...prev,
+        ...prevAll,
         [targetTrack]: {
-          ...target,
-          tables: nextTables,
-          stressTables: nextTables,
-          blueprint: {
-            ...target.blueprint,
-            classes: nextClasses,
-            dataProperties: nextDataProps,
-          },
-          mappings: nextMappings,
+          present: nextPresent,
+          past: [...slot.past.slice(-(MAX_UNDO_STEPS - 1)), target],
         },
       }
     })
+
     if (switchToFree) {
       setTrack('free-studio')
     }
     setActiveStage('stage-1-anatomy')
+    setViewMode('stage-workspace')
   }
 
   const candidateRowsForScenario = useMemo(() => {
@@ -736,29 +834,39 @@ export function V3StudioApp(): JSX.Element {
     return activeTables[0]?.rows ?? []
   }, [activeTables, track])
 
-  const trackTitle =
+  const trackLabel =
     track === 'tea-bootcamp'
-      ? '训练营 · 知味茶饮（4表）'
+      ? '知味茶饮'
       : track === 'jinshiyuan-exam'
-        ? '毕业考核 · 今世缘酒业（6表）'
-        : '自由建表 · CSV Studio'
+        ? '今世缘防窜货'
+        : '自由建表'
 
-  const rubricSummary = `${trackTitle} · 达标 ${rubricReport.passedCount}/${rubricReport.totalCount} (${
-    rubricReport.allPassed ? '全部通过' : '进行中'
-  })`
+  const activeStepOrder = stageSteps.find((s) => s.id === activeStage)?.order ?? 1
+
+  const rubricSummary =
+    viewMode === 'onboarding'
+      ? '新手导览 · 共 5 步'
+      : track === 'tea-bootcamp'
+        ? `第 ${activeStepOrder}/5 步 · 达标 ${rubricReport.passedCount}/${rubricReport.totalCount} (${
+            rubricReport.allPassed ? '全部通过' : '进行中'
+          })`
+        : track === 'jinshiyuan-exam'
+          ? `独立实战 · 达标 ${rubricReport.passedCount}/${rubricReport.totalCount} (${
+              rubricReport.allPassed ? '全部通过' : '进行中'
+            })`
+          : `自由建表 · 达标 ${rubricReport.passedCount}/${rubricReport.totalCount} (${
+              rubricReport.allPassed ? '全部通过' : '进行中'
+            })`
 
   return (
     <div className="v3-shell" data-testid="v3-studio-app">
       <V3TopBar
         track={track}
-        onSelectTrack={(nextTrack) => {
-          setTrack(nextTrack)
-          setActiveStage('stage-1-anatomy')
-        }}
-        perspective={perspective}
-        onSelectPerspective={setPerspective}
-        canUndo={undoStacks[track].length > 0}
-        undoCount={undoStacks[track].length}
+        isOnboarding={viewMode === 'onboarding'}
+        onGoOnboarding={() => setViewMode('onboarding')}
+        onSelectTrack={handleSelectTrack}
+        canUndo={activeHistory.past.length > 0}
+        undoCount={activeHistory.past.length}
         onUndo={handleUndo}
         onResetTrack={handleResetTrack}
         onOpenCsvImport={() => setCsvImportOpen(true)}
@@ -771,186 +879,231 @@ export function V3StudioApp(): JSX.Element {
 
       <div className={`v3-workspace-layout ${!referenceOpen ? 'is-rail-closed' : ''}`}>
         <main className="v3-main-column">
-          <V3StageStepper
-            stages={stageSteps}
-            activeStage={activeStage}
-            onSelectStage={setActiveStage}
-          />
-
-          {activeStage === 'stage-1-anatomy' ? (
-            <Stage1TableAnatomy
-              perspective={perspective}
+          {viewMode === 'onboarding' ? (
+            <V3OnboardingGuide
+              onStartTeaAtStage={handleStartTeaAtStage}
+              onSelectTrack={handleSelectTrack}
+            />
+          ) : viewMode === 'free-hub' ? (
+            <V3FreeStudioView
               tables={activeTables}
-              blueprint={current.blueprint}
-              mappings={current.mappings}
-              hydration={hydration}
-              isExam={track === 'jinshiyuan-exam'}
-              stagePassed={stageSteps[0]?.passed ?? false}
-              onUpdateBlueprint={(next) => commitState((prev) => ({ ...prev, blueprint: next }))}
-              onUpdateMappings={(next) => commitState((prev) => ({ ...prev, mappings: next }))}
-              onTriggerBreakDemo={
-                track === 'tea-bootcamp'
-                  ? () =>
-                      commitState((prev) => ({
-                        ...prev,
-                        mappings: prev.mappings.map((m) =>
-                          m.sourceTableId === 'members'
-                            ? { ...m, primaryKeyColumn: 'display_name' }
-                            : m,
-                        ),
-                      }))
-                  : undefined
-              }
-              onRestoreRecommendedPk={
-                track === 'tea-bootcamp'
-                  ? () =>
-                      commitState((prev) => ({
-                        ...prev,
-                        mappings: prev.mappings.map((m) =>
-                          m.sourceTableId === 'members'
-                            ? { ...m, primaryKeyColumn: 'member_id' }
-                            : m,
-                        ),
-                      }))
-                  : undefined
-              }
-              onNextStage={() => setActiveStage('stage-2-rules-shacl')}
+              artifacts={exportArtifacts}
+              onImportAndStart={(table) => handleImportCsvTable(table, true)}
+              onJumpToStage={(stageId) => {
+                setActiveStage(stageId)
+                setViewMode('stage-workspace')
+              }}
             />
-          ) : null}
+          ) : (
+            <>
+              {track === 'free-studio' ? (
+                <div className="v3-free-return-bar">
+                  <span className="v3-small-copy">
+                    当前正在拆解你导入的业务表格（共 {activeTables.length} 张表）。
+                  </span>
+                  <button
+                    type="button"
+                    className="v3-btn-secondary"
+                    data-testid="free-back-to-hub-btn"
+                    onClick={() => setViewMode('free-hub')}
+                  >
+                    ← 返回导入表格与 5 份交付包
+                  </button>
+                </div>
+              ) : null}
 
-          {activeStage === 'stage-2-rules-shacl' ? (
-            <Stage2RulesAndShacl
-              perspective={perspective}
-              track={track}
-              useStressDataset={current.useStressDataset}
-              onToggleStressDataset={(useStress) =>
-                commitState((prev) => ({ ...prev, useStressDataset: useStress }))
-              }
-              schemaDriftInjected={current.schemaDriftInjected}
-              onToggleSchemaDrift={(injected) =>
-                commitState((prev) => ({
-                  ...prev,
-                  schemaDriftInjected: injected,
-                  mappings: !injected
-                    ? prev.mappings.map((m) =>
-                        m.sourceTableId === 'orders_wide'
-                          ? {
-                              ...m,
-                              linkBindings: m.linkBindings.map((lb) =>
-                                lb.column === 'shop_code' ? { ...lb, column: 'store_id' } : lb,
-                              ),
-                            }
-                          : m,
-                      )
-                    : prev.mappings,
-                }))
-              }
-              onFixSchemaDrift={
-                track === 'tea-bootcamp'
-                  ? () =>
-                      commitState((prev) => ({
-                        ...prev,
-                        mappings: prev.mappings.map((m) =>
-                          m.sourceTableId === 'orders_wide'
-                            ? {
-                                ...m,
-                                linkBindings: m.linkBindings.map((lb) =>
-                                  lb.column === 'store_id' ? { ...lb, column: 'shop_code' } : lb,
-                                ),
-                              }
-                            : m,
-                        ),
-                      }))
-                  : undefined
-              }
-              blueprint={current.blueprint}
-              hydration={hydration}
-              shaclShapes={current.shaclShapes}
-              derivationRules={current.derivationRules}
-              reasoning={reasoning}
-              shaclResult={shaclResult}
-              stagePassed={stageSteps[1]?.passed ?? false}
-              onUpdateShaclShapes={(next) =>
-                commitState((prev) => ({ ...prev, shaclShapes: next }))
-              }
-              onUpdateDerivationRules={(next) =>
-                commitState((prev) => ({ ...prev, derivationRules: next }))
-              }
-              onNextStage={() => setActiveStage('stage-3-sparql')}
-            />
-          ) : null}
+              {track === 'jinshiyuan-exam' ? (
+                <JinshiyuanExamOverview
+                  tables={activeTables}
+                  blueprint={current.blueprint}
+                  mappings={current.mappings}
+                  hydration={hydration}
+                  shaclResult={shaclResult}
+                  rubricReport={rubricReport}
+                  onOpenExportModal={() => setExportModalOpen(true)}
+                  onJumpToStage={setActiveStage}
+                />
+              ) : null}
 
-          {activeStage === 'stage-3-sparql' ? (
-            <Stage3SparqlTraversal
-              perspective={perspective}
-              blueprint={current.blueprint}
-              assertedTriples={hydration.triples}
-              inferredTriples={reasoning.inferredTriples}
-              questions={current.sparqlQuestions}
-              activeSparqlText={current.activeSparqlText}
-              onChangeSparqlText={(next) =>
-                setTrackStates((prev) => ({
-                  ...prev,
-                  [track]: { ...prev[track], activeSparqlText: next },
-                }))
-              }
-              stagePassed={stageSteps[2]?.passed ?? false}
-              onQueryExecutedWithResults={() =>
-                setTrackStates((prev) => ({
-                  ...prev,
-                  [track]: { ...prev[track], queryVerified: true },
-                }))
-              }
-              onNextStage={() => setActiveStage('stage-4-action')}
-            />
-          ) : null}
+              <V3StageStepper
+                stages={stageSteps}
+                activeStage={activeStage}
+                onSelectStage={setActiveStage}
+              />
 
-          {activeStage === 'stage-4-action' ? (
-            <Stage4ActionAndScenario
-              perspective={perspective}
-              blueprint={current.blueprint}
-              actionSpec={current.actionSpec}
-              optionA={current.scenarioOptionA}
-              optionB={current.scenarioOptionB}
-              candidates={candidateRowsForScenario}
-              shaclViolationsCount={shaclResult.violations.length}
-              selectedPolicyId={current.selectedPolicyId}
-              stagePassed={stageSteps[3]?.passed ?? false}
-              onUpdateActionSpec={(next) => commitState((prev) => ({ ...prev, actionSpec: next }))}
-              onSelectPolicyDecision={(optionId) =>
-                commitState((prev) => ({ ...prev, selectedPolicyId: optionId }))
-              }
-              onNextStage={() => setActiveStage('stage-5-harness')}
-            />
-          ) : null}
+              {activeStage === 'stage-1-anatomy' ? (
+                <Stage1TableAnatomy
+                  perspective="dual"
+                  tables={activeTables}
+                  blueprint={current.blueprint}
+                  mappings={current.mappings}
+                  hydration={hydration}
+                  examMode={track === 'jinshiyuan-exam'}
+                  stagePassed={stageSteps[0]?.passed ?? false}
+                  onUpdateBlueprint={(next) =>
+                    commitState((prev) => ({ ...prev, blueprint: next }))
+                  }
+                  onUpdateMappings={(next) => commitState((prev) => ({ ...prev, mappings: next }))}
+                  onTriggerBreakDemo={
+                    track === 'tea-bootcamp'
+                      ? () =>
+                          commitState((prev) => ({
+                            ...prev,
+                            mappings: prev.mappings.map((m) =>
+                              m.sourceTableId === 'members'
+                                ? { ...m, primaryKeyColumn: 'display_name' }
+                                : m,
+                            ),
+                          }))
+                      : undefined
+                  }
+                  onRestoreRecommendedPk={
+                    track === 'tea-bootcamp'
+                      ? () =>
+                          commitState((prev) => ({
+                            ...prev,
+                            mappings: prev.mappings.map((m) =>
+                              m.sourceTableId === 'members'
+                                ? { ...m, primaryKeyColumn: 'member_id' }
+                                : m,
+                            ),
+                          }))
+                      : undefined
+                  }
+                  onNextStage={() => setActiveStage('stage-2-rules-shacl')}
+                />
+              ) : null}
 
-          {activeStage === 'stage-5-harness' ? (
-            <Stage5AgentHarness
-              perspective={perspective}
-              harnessSpec={current.harnessSpec}
-              presetProposals={current.presetProposals}
-              onUpdateHarnessSpec={(next) =>
-                commitState((prev) => ({ ...prev, harnessSpec: next }))
-              }
-              onEvaluationComplete={(nextTrace) =>
-                setTrackStates((prev) => ({
-                  ...prev,
-                  [track]: { ...prev[track], lastHarnessTrace: nextTrace },
-                }))
-              }
-              isExam={track === 'jinshiyuan-exam'}
-              rubricChecks={rubricReport.items}
-              rubricPassed={rubricReport.allPassed}
-              onOpenExportModal={() => setExportModalOpen(true)}
-            />
-          ) : null}
+              {activeStage === 'stage-2-rules-shacl' ? (
+                <Stage2RulesAndShacl
+                  perspective="dual"
+                  track={track}
+                  useStressDataset={current.useStressDataset}
+                  onToggleStressDataset={(useStress) =>
+                    commitState((prev) => ({ ...prev, useStressDataset: useStress }))
+                  }
+                  schemaDriftInjected={current.schemaDriftInjected}
+                  onToggleSchemaDrift={(injected) =>
+                    commitState((prev) => ({
+                      ...prev,
+                      schemaDriftInjected: injected,
+                      mappings: !injected
+                        ? prev.mappings.map((m) =>
+                            m.sourceTableId === 'orders_wide'
+                              ? {
+                                  ...m,
+                                  linkBindings: m.linkBindings.map((lb) =>
+                                    lb.column === 'shop_code' ? { ...lb, column: 'store_id' } : lb,
+                                  ),
+                                }
+                              : m,
+                          )
+                        : prev.mappings,
+                    }))
+                  }
+                  onFixSchemaDrift={
+                    track === 'tea-bootcamp'
+                      ? () =>
+                          commitState((prev) => ({
+                            ...prev,
+                            mappings: prev.mappings.map((m) =>
+                              m.sourceTableId === 'orders_wide'
+                                ? {
+                                    ...m,
+                                    linkBindings: m.linkBindings.map((lb) =>
+                                      lb.column === 'store_id'
+                                        ? { ...lb, column: 'shop_code' }
+                                        : lb,
+                                    ),
+                                  }
+                                : m,
+                            ),
+                          }))
+                      : undefined
+                  }
+                  blueprint={current.blueprint}
+                  hydration={hydration}
+                  shaclShapes={current.shaclShapes}
+                  derivationRules={current.derivationRules}
+                  reasoning={reasoning}
+                  shaclResult={shaclResult}
+                  stagePassed={stageSteps[1]?.passed ?? false}
+                  onUpdateShaclShapes={(next) =>
+                    commitState((prev) => ({ ...prev, shaclShapes: next }))
+                  }
+                  onUpdateDerivationRules={(next) =>
+                    commitState((prev) => ({ ...prev, derivationRules: next }))
+                  }
+                  onNextStage={() => setActiveStage('stage-3-sparql')}
+                />
+              ) : null}
+
+              {activeStage === 'stage-3-sparql' ? (
+                <Stage3SparqlTraversal
+                  perspective="dual"
+                  blueprint={current.blueprint}
+                  assertedTriples={hydration.triples}
+                  inferredTriples={reasoning.inferredTriples}
+                  questions={current.sparqlQuestions}
+                  activeSparqlText={current.activeSparqlText}
+                  onChangeSparqlText={(next) =>
+                    updatePresentNoHistory((prev) => ({ ...prev, activeSparqlText: next }))
+                  }
+                  stagePassed={stageSteps[2]?.passed ?? false}
+                  onQueryExecutedWithResults={() =>
+                    updatePresentNoHistory((prev) => ({ ...prev, queryVerified: true }))
+                  }
+                  onNextStage={() => setActiveStage('stage-4-action')}
+                />
+              ) : null}
+
+              {activeStage === 'stage-4-action' ? (
+                <Stage4ActionAndScenario
+                  perspective="dual"
+                  blueprint={current.blueprint}
+                  actionSpec={current.actionSpec}
+                  optionA={current.scenarioOptionA}
+                  optionB={current.scenarioOptionB}
+                  candidates={candidateRowsForScenario}
+                  shaclViolationsCount={shaclResult.violations.length}
+                  selectedPolicyId={current.selectedPolicyId}
+                  stagePassed={stageSteps[3]?.passed ?? false}
+                  onUpdateActionSpec={(next) =>
+                    commitState((prev) => ({ ...prev, actionSpec: next }))
+                  }
+                  onSelectPolicyDecision={(optionId) =>
+                    commitState((prev) => ({ ...prev, selectedPolicyId: optionId }))
+                  }
+                  onNextStage={() => setActiveStage('stage-5-harness')}
+                />
+              ) : null}
+
+              {activeStage === 'stage-5-harness' ? (
+                <Stage5AgentHarness
+                  perspective="dual"
+                  harnessSpec={current.harnessSpec}
+                  presetProposals={current.presetProposals}
+                  onUpdateHarnessSpec={(next) =>
+                    commitState((prev) => ({ ...prev, harnessSpec: next }))
+                  }
+                  onEvaluationComplete={(nextTrace) =>
+                    updatePresentNoHistory((prev) => ({ ...prev, lastHarnessTrace: nextTrace }))
+                  }
+                  examMode={track === 'jinshiyuan-exam'}
+                  rubricChecks={rubricReport.items}
+                  rubricPassed={rubricReport.allPassed}
+                  onOpenExportModal={() => setExportModalOpen(true)}
+                />
+              ) : null}
+            </>
+          )}
         </main>
 
         <V3ReferenceRail
           open={referenceOpen}
           onClose={() => setReferenceOpen(false)}
           rubricChecks={rubricReport.items}
-          trackTitle={trackTitle}
+          trackTitle={trackLabel}
         />
       </div>
 

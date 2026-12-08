@@ -11,6 +11,9 @@ import {
   RDFS_RANGE,
   RDFS_SUBCLASS_OF,
   RDF_TYPE,
+  normalizeNamespaceUri,
+  resolveTermIri,
+  sanitizeLocalIdentifier,
   xsdIri,
 } from './rdf-turtle'
 import type {
@@ -36,28 +39,57 @@ export function tripleKey(t: RdfTriple): string {
   return `${termKey(t.subject)}|${termKey(t.predicate)}|${termKey(t.object)}`
 }
 
+function replaceLoneSurrogates(input: string): string {
+  let out = ''
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < input.length ? input.charCodeAt(i + 1) : 0
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += input[i]! + input[i + 1]!
+        i += 1
+      } else {
+        out += '\uFFFD'
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      out += '\uFFFD'
+    } else {
+      out += input[i]!
+    }
+  }
+  return out
+}
+
+function readRowCell(row: Record<string, string>, column: string): string {
+  if (!row || typeof row !== 'object') return ''
+  if (!Object.hasOwn(row, column)) return ''
+  const raw = row[column]
+  if (raw === null || raw === undefined) return ''
+  return typeof raw === 'string' ? raw : String(raw)
+}
+
 export function makeEntityIri(
   namespaceUri: string,
   classLocal: string,
   rawPkValue: string,
 ): string {
-  const base =
-    namespaceUri.endsWith('#') || namespaceUri.endsWith('/') ? namespaceUri : `${namespaceUri}#`
-  const encoded = encodeURIComponent(rawPkValue.trim())
-  return `${base}${classLocal}_${encoded}`
+  const base = normalizeNamespaceUri(namespaceUri)
+  const safeClass = sanitizeLocalIdentifier(classLocal, 'Entity')
+  const encoded = encodeURIComponent(replaceLoneSurrogates(rawPkValue.trim()))
+  return `${base}${safeClass}_${encoded}`
 }
 
 export function blueprintToSchemaTriples(blueprint: OntologyBlueprint): RdfTriple[] {
-  const ns = blueprint.namespaceUri
+  const ns = normalizeNamespaceUri(blueprint.namespaceUri)
   const triples: RdfTriple[] = [
     {
-      subject: { kind: 'iri', value: `${ns}Ontology` },
+      subject: { kind: 'iri', value: resolveTermIri(ns, 'Ontology') },
       predicate: { kind: 'iri', value: RDF_TYPE },
       object: { kind: 'iri', value: OWL_ONTOLOGY },
       origin: 'schema',
     },
     {
-      subject: { kind: 'iri', value: `${ns}Ontology` },
+      subject: { kind: 'iri', value: resolveTermIri(ns, 'Ontology') },
       predicate: { kind: 'iri', value: RDFS_LABEL },
       object: { kind: 'literal', value: blueprint.ontologyTitle, lang: 'zh' },
       origin: 'schema',
@@ -65,7 +97,7 @@ export function blueprintToSchemaTriples(blueprint: OntologyBlueprint): RdfTripl
   ]
 
   for (const cls of blueprint.classes) {
-    const clsIri = `${ns}${cls.localName}`
+    const clsIri = resolveTermIri(ns, cls.localName, 'Class')
     triples.push({
       subject: { kind: 'iri', value: clsIri },
       predicate: { kind: 'iri', value: RDF_TYPE },
@@ -82,14 +114,14 @@ export function blueprintToSchemaTriples(blueprint: OntologyBlueprint): RdfTripl
       triples.push({
         subject: { kind: 'iri', value: clsIri },
         predicate: { kind: 'iri', value: RDFS_SUBCLASS_OF },
-        object: { kind: 'iri', value: `${ns}${cls.parentLocal}` },
+        object: { kind: 'iri', value: resolveTermIri(ns, cls.parentLocal, 'Entity') },
         origin: 'schema',
       })
     }
   }
 
   for (const op of blueprint.objectProperties) {
-    const propIri = `${ns}${op.localName}`
+    const propIri = resolveTermIri(ns, op.localName, 'rel')
     triples.push({
       subject: { kind: 'iri', value: propIri },
       predicate: { kind: 'iri', value: RDF_TYPE },
@@ -116,7 +148,7 @@ export function blueprintToSchemaTriples(blueprint: OntologyBlueprint): RdfTripl
       triples.push({
         subject: { kind: 'iri', value: propIri },
         predicate: { kind: 'iri', value: OWL_INVERSE_OF },
-        object: { kind: 'iri', value: `${ns}${op.inverseOf}` },
+        object: { kind: 'iri', value: resolveTermIri(ns, op.inverseOf, 'inv') },
         origin: 'schema',
       })
     }
@@ -129,19 +161,19 @@ export function blueprintToSchemaTriples(blueprint: OntologyBlueprint): RdfTripl
     triples.push({
       subject: { kind: 'iri', value: propIri },
       predicate: { kind: 'iri', value: RDFS_DOMAIN },
-      object: { kind: 'iri', value: `${ns}${op.domainLocal}` },
+      object: { kind: 'iri', value: resolveTermIri(ns, op.domainLocal, 'Entity') },
       origin: 'schema',
     })
     triples.push({
       subject: { kind: 'iri', value: propIri },
       predicate: { kind: 'iri', value: RDFS_RANGE },
-      object: { kind: 'iri', value: `${ns}${op.rangeLocal}` },
+      object: { kind: 'iri', value: resolveTermIri(ns, op.rangeLocal, 'Entity') },
       origin: 'schema',
     })
   }
 
   for (const dp of blueprint.dataProperties) {
-    const propIri = `${ns}${dp.localName}`
+    const propIri = resolveTermIri(ns, dp.localName, 'prop')
     triples.push({
       subject: { kind: 'iri', value: propIri },
       predicate: { kind: 'iri', value: RDF_TYPE },
@@ -157,7 +189,7 @@ export function blueprintToSchemaTriples(blueprint: OntologyBlueprint): RdfTripl
     triples.push({
       subject: { kind: 'iri', value: propIri },
       predicate: { kind: 'iri', value: RDFS_DOMAIN },
-      object: { kind: 'iri', value: `${ns}${dp.domainLocal}` },
+      object: { kind: 'iri', value: resolveTermIri(ns, dp.domainLocal, 'Entity') },
       origin: 'schema',
     })
     triples.push({
@@ -176,7 +208,7 @@ export function hydrateTablesToGraph(
   blueprint: OntologyBlueprint,
   mappings: readonly TableObjectMapping[],
 ): HydrationResult {
-  const ns = blueprint.namespaceUri
+  const ns = normalizeNamespaceUri(blueprint.namespaceUri)
   const tableMap = new Map(tables.map((t) => [t.id, t]))
   const dedup = new Map<string, RdfTriple>()
   const schemaTriples = blueprintToSchemaTriples(blueprint)
@@ -185,7 +217,7 @@ export function hydrateTablesToGraph(
   }
 
   const instanceTypeMap = new Map<string, Set<string>>()
-  const instanceRowIndex: Record<string, SourceRowRef> = {}
+  const instanceRowIndex = Object.create(null) as Record<string, SourceRowRef>
   const identityCollisions: IdentityCollision[] = []
   const missingKeyRows: MissingKeyRow[] = []
   const schemaDriftIssues: SchemaDriftIssue[] = []
@@ -202,6 +234,7 @@ export function hydrateTablesToGraph(
     const table = tableMap.get(mapping.sourceTableId)
     if (!table) continue
     const colSet = new Set(table.columns.map((c) => c.key))
+    const targetClassLocal = sanitizeLocalIdentifier(mapping.targetClassLocal, 'Entity')
 
     if (!colSet.has(mapping.primaryKeyColumn)) {
       schemaDriftIssues.push({
@@ -234,7 +267,7 @@ export function hydrateTablesToGraph(
       }
     }
 
-    // Track property values per subject IRI to detect non-unique primary key collisions
+    // Track ALL column values (bound & unbound, including empty strings) per subject IRI
     const seenSubjects = new Map<
       string,
       { pkValue: string; rowIndices: number[]; fieldValues: Map<string, Set<string>> }
@@ -243,7 +276,8 @@ export function hydrateTablesToGraph(
     for (let rowIdx = 0; rowIdx < table.rows.length; rowIdx += 1) {
       const row = table.rows[rowIdx]!
       const rowNumber = rowIdx + 2 // 1-based CSV file line including header
-      const pkRaw = (row[mapping.primaryKeyColumn] ?? '').trim()
+      // Preserve leading-zero strings ("00123") and >MAX_SAFE_INTEGER integers verbatim
+      const pkRaw = readRowCell(row, mapping.primaryKeyColumn).trim()
       if (!pkRaw) {
         missingKeyRows.push({
           tableId: table.id,
@@ -253,9 +287,9 @@ export function hydrateTablesToGraph(
         continue
       }
 
-      const subjectIri = makeEntityIri(ns, mapping.targetClassLocal, pkRaw)
+      const subjectIri = makeEntityIri(ns, targetClassLocal, pkRaw)
       const rowRef: SourceRowRef = { tableId: table.id, rowIndex: rowNumber, pkValue: pkRaw }
-      if (!instanceRowIndex[subjectIri]) {
+      if (!Object.hasOwn(instanceRowIndex, subjectIri)) {
         instanceRowIndex[subjectIri] = rowRef
       }
 
@@ -267,33 +301,38 @@ export function hydrateTablesToGraph(
         tracker.rowIndices.push(rowNumber)
       }
 
+      // Record all table columns (including unbound columns and empty values) for collision detection
+      for (const colMeta of table.columns) {
+        const cellVal = readRowCell(row, colMeta.key).trim()
+        let valSet = tracker.fieldValues.get(colMeta.key)
+        if (!valSet) {
+          valSet = new Set()
+          tracker.fieldValues.set(colMeta.key, valSet)
+        }
+        valSet.add(cellVal)
+      }
+
+      const classIri = resolveTermIri(ns, targetClassLocal, 'Entity')
       const typeTriple: RdfTriple = {
         subject: { kind: 'iri', value: subjectIri },
         predicate: { kind: 'iri', value: RDF_TYPE },
-        object: { kind: 'iri', value: `${ns}${mapping.targetClassLocal}` },
+        object: { kind: 'iri', value: classIri },
         origin: 'mapped',
         sourceRowRef: rowRef,
       }
       dedup.set(tripleKey(typeTriple), typeTriple)
       if (!instanceTypeMap.has(subjectIri)) instanceTypeMap.set(subjectIri, new Set())
-      instanceTypeMap.get(subjectIri)!.add(`${ns}${mapping.targetClassLocal}`)
+      instanceTypeMap.get(subjectIri)!.add(classIri)
 
       for (const pb of mapping.propertyBindings) {
         if (!colSet.has(pb.column)) continue
-        const val = (row[pb.column] ?? '').trim()
+        const val = readRowCell(row, pb.column).trim()
         if (!val && pb.emptyPolicy === 'omit') continue
-
-        let valSet = tracker.fieldValues.get(pb.column)
-        if (!valSet) {
-          valSet = new Set()
-          tracker.fieldValues.set(pb.column, valSet)
-        }
-        if (val) valSet.add(val)
 
         const dt = xsdIri(pb.datatype)
         const propTriple: RdfTriple = {
           subject: { kind: 'iri', value: subjectIri },
-          predicate: { kind: 'iri', value: `${ns}${pb.propertyLocal}` },
+          predicate: { kind: 'iri', value: resolveTermIri(ns, pb.propertyLocal, 'prop') },
           object: { kind: 'literal', value: val, datatype: dt },
           origin: 'mapped',
           sourceRowRef: rowRef,
@@ -303,18 +342,12 @@ export function hydrateTablesToGraph(
 
       for (const lb of mapping.linkBindings) {
         if (!colSet.has(lb.column)) continue
-        const targetPk = (row[lb.column] ?? '').trim()
+        const targetPk = readRowCell(row, lb.column).trim()
         if (!targetPk) continue
 
-        let valSet = tracker.fieldValues.get(lb.column)
-        if (!valSet) {
-          valSet = new Set()
-          tracker.fieldValues.set(lb.column, valSet)
-        }
-        valSet.add(targetPk)
-
-        const targetIri = makeEntityIri(ns, lb.targetClassLocal, targetPk)
-        const predIri = `${ns}${lb.objectPropertyLocal}`
+        const linkTargetClass = sanitizeLocalIdentifier(lb.targetClassLocal, 'Entity')
+        const targetIri = makeEntityIri(ns, linkTargetClass, targetPk)
+        const predIri = resolveTermIri(ns, lb.objectPropertyLocal, 'rel')
         const linkTriple: RdfTriple = {
           subject: { kind: 'iri', value: subjectIri },
           predicate: { kind: 'iri', value: predIri },
@@ -329,20 +362,22 @@ export function hydrateTablesToGraph(
           sourceIri: subjectIri,
           predicateIri: predIri,
           targetIri,
-          targetClassLocal: lb.targetClassLocal,
+          targetClassLocal: linkTargetClass,
         })
       }
     }
 
     for (const [subjectIri, tracker] of seenSubjects.entries()) {
       if (tracker.rowIndices.length < 2) continue
+      let emittedForSubject = 0
       for (const [field, distinct] of tracker.fieldValues.entries()) {
         if (distinct.size > 1) {
+          emittedForSubject += 1
           identityCollisions.push({
             id: `${mapping.id}:${subjectIri}:${field}`,
             mappingId: mapping.id,
             tableId: table.id,
-            targetClassLocal: mapping.targetClassLocal,
+            targetClassLocal,
             subjectIri,
             pkColumn: mapping.primaryKeyColumn,
             pkValue: tracker.pkValue,
@@ -352,19 +387,34 @@ export function hydrateTablesToGraph(
           })
         }
       }
+      // Guarantee ANY subject IRI backed by >=2 source rows emits an identityCollision even on duplicate identical rows
+      if (emittedForSubject === 0) {
+        identityCollisions.push({
+          id: `${mapping.id}:${subjectIri}:${mapping.primaryKeyColumn}`,
+          mappingId: mapping.id,
+          tableId: table.id,
+          targetClassLocal,
+          subjectIri,
+          pkColumn: mapping.primaryKeyColumn,
+          pkValue: tracker.pkValue,
+          rowIndices: [...tracker.rowIndices],
+          conflictingField: mapping.primaryKeyColumn,
+          distinctValues: tracker.rowIndices.map((r) => `第 ${r} 行重复主键 "${tracker.pkValue}"`),
+        })
+      }
     }
   }
 
   const danglingReferences: DanglingReferenceIssue[] = []
   for (const cand of linkCandidates) {
     const types = instanceTypeMap.get(cand.targetIri)
-    const targetClassIri = `${ns}${cand.targetClassLocal}`
+    const targetClassIri = resolveTermIri(ns, cand.targetClassLocal, 'Entity')
     if (!types || !types.has(targetClassIri)) {
       danglingReferences.push(cand)
     }
   }
 
-  const instanceTypeIndex: Record<string, readonly string[]> = {}
+  const instanceTypeIndex = Object.create(null) as Record<string, readonly string[]>
   for (const [iri, types] of instanceTypeMap.entries()) {
     instanceTypeIndex[iri] = [...types]
   }

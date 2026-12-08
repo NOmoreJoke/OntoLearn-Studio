@@ -2,7 +2,11 @@ import { RDF_TYPE } from './rdf-turtle'
 import { tripleKey } from './table-hydrator'
 import type { RdfTerm, RdfTriple, SparqlExecutionResult } from './types'
 
-const FORBIDDEN_SPARQL_RE = /\b(INSERT|DELETE|LOAD|CLEAR|DROP|CREATE|MOVE|COPY|ADD|SERVICE)\b/i
+export const MAX_SPARQL_BINDINGS = 10_000
+export const MAX_SPARQL_MATCH_STEPS = 250_000
+
+const FORBIDDEN_SPARQL_RE =
+  /\b(INSERT|DELETE|LOAD|CLEAR|DROP|CREATE|MOVE|COPY|ADD|WITH|MODIFY|SERVICE)\b/i
 
 type TriplePattern = {
   s: string
@@ -16,22 +20,127 @@ type Binding = {
   matched: RdfTriple[]
 }
 
-function stripSparqlComments(sql: string): string {
-  return sql
-    .split('\n')
-    .map((line) => {
-      let inStr = false
-      let inIri = false
-      for (let i = 0; i < line.length; i += 1) {
-        const ch = line[i]
-        if (ch === '"' && line[i - 1] !== '\\' && !inIri) inStr = !inStr
-        else if (ch === '<' && !inStr) inIri = true
-        else if (ch === '>' && !inStr && inIri) inIri = false
-        else if (ch === '#' && !inStr && !inIri) return line.slice(0, i)
+function stripSparqlCommentsAndMaskForGuard(raw: string): {
+  strippedComments: string
+  keywordSkeleton: string
+} {
+  let stripped = ''
+  let skeleton = ''
+  let i = 0
+
+  while (i < raw.length) {
+    const ch = raw[i]!
+
+    // Triple-quoted strings """...""" or '''...'''
+    if (
+      (ch === '"' && raw.slice(i, i + 3) === '"""') ||
+      (ch === "'" && raw.slice(i, i + 3) === "'''")
+    ) {
+      const quote = raw.slice(i, i + 3)
+      let j = i + 3
+      let escaped = false
+      while (j < raw.length) {
+        const c = raw[j]!
+        if (escaped) {
+          escaped = false
+          j += 1
+          continue
+        }
+        if (c === '\\') {
+          escaped = true
+          j += 1
+          continue
+        }
+        if (raw.slice(j, j + 3) === quote) {
+          j += 3
+          break
+        }
+        j += 1
       }
-      return line
-    })
-    .join('\n')
+      stripped += raw.slice(i, j)
+      skeleton += ' "STR" '
+      i = j
+      continue
+    }
+
+    // Single-line quoted strings "..." or '...'
+    if (ch === '"' || ch === "'") {
+      const quote = ch
+      let j = i + 1
+      let escaped = false
+      while (j < raw.length) {
+        const c = raw[j]!
+        if (escaped) {
+          escaped = false
+          j += 1
+          continue
+        }
+        if (c === '\\') {
+          escaped = true
+          j += 1
+          continue
+        }
+        if (c === quote || c === '\n') {
+          if (c === quote) j += 1
+          break
+        }
+        j += 1
+      }
+      stripped += raw.slice(i, j)
+      skeleton += ' "STR" '
+      i = j
+      continue
+    }
+
+    // <IRI> token
+    if (ch === '<') {
+      const end = raw.indexOf('>', i + 1)
+      if (end !== -1 && !/[\s\n]/.test(raw.slice(i + 1, end))) {
+        stripped += raw.slice(i, end + 1)
+        skeleton += ' <IRI> '
+        i = end + 1
+        continue
+      }
+    }
+
+    // # line comment (outside quotes and IRIs)
+    if (ch === '#') {
+      let j = i + 1
+      while (j < raw.length && raw[j] !== '\n') {
+        j += 1
+      }
+      stripped += ' '
+      skeleton += ' '
+      i = j
+      continue
+    }
+
+    stripped += ch
+    skeleton += ch
+    i += 1
+  }
+
+  // Mask SPARQL variables (?var, $var) and prefixed names with local part (ns:local)
+  // so ?deletedFlag, ?insert, or ex:delete are never falsely flagged as write keywords
+  const maskedVarsAndPnames = skeleton
+    .replace(/[?$][A-Za-z_][A-Za-z0-9_]*/g, ' ?VAR ')
+    .replace(/\b[A-Za-z_][A-Za-z0-9_-]*:[A-Za-z0-9_.-]+/g, ' PNAME ')
+
+  return {
+    strippedComments: stripped,
+    keywordSkeleton: maskedVarsAndPnames,
+  }
+}
+
+function parseStrictFiniteNumber(raw: string): number | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+    return null
+  }
+  const n = Number(trimmed)
+  if (!Number.isFinite(n)) return null
+  return Object.is(n, -0) ? 0 : n
 }
 
 function termToDisplay(
@@ -66,7 +175,7 @@ function resolveSparqlTerm(
   if (token.startsWith('"')) {
     const m = /^"((?:[^"\\]|\\.)*)"(?:@([A-Za-z0-9-]+)|\^\^(.+))?$/.exec(token)
     if (m) {
-      const val = m[1]!.replaceAll('\\"', '"')
+      const val = m[1]!.replaceAll('\\"', '"').replaceAll('\\\\', '\\')
       const lang = m[2]
       const dtRaw = m[3]
       let datatype: string | undefined
@@ -89,20 +198,16 @@ function resolveSparqlTerm(
   if (colon !== -1) {
     const prefix = token.slice(0, colon)
     const local = token.slice(colon + 1)
-    const ns = prefixes[prefix]
-    if (!ns) {
+    if (!Object.hasOwn(prefixes, prefix)) {
       throw new Error(`未声明的 SPARQL 前缀 "${prefix}:"`)
     }
-    return { kind: 'term', term: { kind: 'iri', value: `${ns}${local}` } }
+    return { kind: 'term', term: { kind: 'iri', value: `${prefixes[prefix]}${local}` } }
   }
   throw new Error(`无法解析的 SPARQL 项 "${token}"`)
 }
 
 function termsEqual(a: RdfTerm, b: RdfTerm): boolean {
   if (a.kind !== b.kind) return false
-  if (a.kind === 'literal' && b.kind === 'literal') {
-    return a.value === b.value
-  }
   return a.value === b.value
 }
 
@@ -129,18 +234,25 @@ function tokenizeWhereSegment(segment: string): string[] {
     }
     if (ch === '"') {
       let j = i + 1
+      let escaped = false
       while (j < segment.length) {
-        if (segment[j] === '\\') {
-          j += 2
+        const c = segment[j]!
+        if (escaped) {
+          escaped = false
+          j += 1
           continue
         }
-        if (segment[j] === '"') {
+        if (c === '\\') {
+          escaped = true
+          j += 1
+          continue
+        }
+        if (c === '"') {
           j += 1
           break
         }
         j += 1
       }
-      // capture optional @lang or ^^type
       const rest = segment.slice(j)
       const suf = /^(?:@[A-Za-z0-9-]+|\^\^(?:<[^>]+>|[A-Za-z0-9_-]+:[A-Za-z0-9_-]+))/.exec(rest)
       if (suf) j += suf[0].length
@@ -195,10 +307,23 @@ function parseTripleStatements(segment: string, optional: boolean): TriplePatter
 function extractBalancedBlock(text: string, openPos: number): { content: string; endPos: number } {
   let depth = 0
   let inStr = false
+  let escaped = false
   for (let i = openPos; i < text.length; i += 1) {
     const ch = text[i]!
-    if (ch === '"' && text[i - 1] !== '\\') inStr = !inStr
-    if (inStr) continue
+    if (inStr) {
+      if (escaped) {
+        escaped = false
+      } else if (ch === '\\') {
+        escaped = true
+      } else if (ch === '"') {
+        inStr = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inStr = true
+      continue
+    }
     if (ch === '{') depth += 1
     else if (ch === '}') {
       depth -= 1
@@ -213,10 +338,23 @@ function extractBalancedBlock(text: string, openPos: number): { content: string;
 function extractBalancedParens(text: string, openPos: number): { content: string; endPos: number } {
   let depth = 0
   let inStr = false
+  let escaped = false
   for (let i = openPos; i < text.length; i += 1) {
     const ch = text[i]!
-    if (ch === '"' && text[i - 1] !== '\\') inStr = !inStr
-    if (inStr) continue
+    if (inStr) {
+      if (escaped) {
+        escaped = false
+      } else if (ch === '\\') {
+        escaped = true
+      } else if (ch === '"') {
+        inStr = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inStr = true
+      continue
+    }
     if (ch === '(') depth += 1
     else if (ch === ')') {
       depth -= 1
@@ -236,16 +374,24 @@ function evalFilterExpression(
   const trimmed = expr.trim()
   if (!trimmed) return true
 
-  // Split by || then && at depth 0
   const splitTop = (s: string, op: string): string[] => {
     const parts: string[] = []
     let depth = 0
     let inStr = false
+    let escaped = false
     let start = 0
     for (let i = 0; i < s.length; i += 1) {
       const ch = s[i]!
-      if (ch === '"' && s[i - 1] !== '\\') inStr = !inStr
-      if (inStr) continue
+      if (inStr) {
+        if (escaped) escaped = false
+        else if (ch === '\\') escaped = true
+        else if (ch === '"') inStr = false
+        continue
+      }
+      if (ch === '"') {
+        inStr = true
+        continue
+      }
       if (ch === '(') depth += 1
       else if (ch === ')') depth -= 1
       else if (depth === 0 && s.slice(i, i + op.length) === op) {
@@ -276,18 +422,20 @@ function evalFilterExpression(
 
   const boundMatch = /^BOUND\s*\(\s*\?([A-Za-z0-9_]+)\s*\)$/i.exec(trimmed)
   if (boundMatch) {
-    return vars[boundMatch[1]!] !== undefined
+    return Object.hasOwn(vars, boundMatch[1]!) && vars[boundMatch[1]!] !== undefined
   }
 
   const readVal = (operand: string): string | undefined => {
     const op = operand.trim()
     const strFn = /^STR\s*\(\s*(\?[A-Za-z0-9_]+)\s*\)$/i.exec(op)
     if (strFn) {
-      const term = vars[strFn[1]!.slice(1)]
+      const key = strFn[1]!.slice(1)
+      const term = Object.hasOwn(vars, key) ? vars[key] : undefined
       return term ? term.value : undefined
     }
     if (op.startsWith('?') || op.startsWith('$')) {
-      const term = vars[op.slice(1)]
+      const key = op.slice(1)
+      const term = Object.hasOwn(vars, key) ? vars[key] : undefined
       return term ? term.value : undefined
     }
     const resolved = resolveSparqlTerm(op, prefixes)
@@ -308,22 +456,22 @@ function evalFilterExpression(
     const operator = cmpMatch[2]!
     const right = readVal(cmpMatch[3]!)
     if (left === undefined || right === undefined) return false
-    const nL = Number(left)
-    const nR = Number(right)
-    const bothNum = left !== '' && right !== '' && Number.isFinite(nL) && Number.isFinite(nR)
+    const nL = parseStrictFiniteNumber(left)
+    const nR = parseStrictFiniteNumber(right)
+    const bothNum = nL !== null && nR !== null
     switch (operator) {
       case '=':
         return bothNum ? nL === nR : left === right
       case '!=':
         return bothNum ? nL !== nR : left !== right
       case '>':
-        return bothNum ? nL > nR : left > right
+        return bothNum ? nL > nR : false
       case '>=':
-        return bothNum ? nL >= nR : left >= right
+        return bothNum ? nL >= nR : false
       case '<':
-        return bothNum ? nL < nR : left < right
+        return bothNum ? nL < nR : false
       case '<=':
-        return bothNum ? nL <= nR : left <= right
+        return bothNum ? nL <= nR : false
       default:
         return false
     }
@@ -337,22 +485,23 @@ export function executeReadOnlySparql(
   triples: readonly RdfTriple[],
 ): SparqlExecutionResult {
   const started = Date.now()
-  const cleaned = stripSparqlComments(queryText).trim()
+  const { strippedComments, keywordSkeleton } = stripSparqlCommentsAndMaskForGuard(queryText)
+  const cleaned = strippedComments.trim()
   if (!cleaned) {
     return { ok: false, code: 'SYNTAX_ERROR', message: '请输入有效的只读 SELECT 或 ASK 查询。' }
   }
 
-  if (FORBIDDEN_SPARQL_RE.test(cleaned)) {
+  if (FORBIDDEN_SPARQL_RE.test(keywordSkeleton)) {
     return {
       ok: false,
       code: 'FORBIDDEN_OPERATION',
       message:
-        '安全边界拦截：本体查询工作区仅允许本地只读 SELECT / ASK，禁止 INSERT/DELETE/SERVICE 写更新或外联请求。',
+        '安全边界拦截：本体查询工作区仅允许本地只读 SELECT / ASK，禁止 INSERT/DELETE/DROP/SERVICE 等写更新或外联请求。',
     }
   }
 
   try {
-    const prefixes: Record<string, string> = {}
+    const prefixes = Object.create(null) as Record<string, string>
     let cursor = cleaned
     while (true) {
       const m = /^PREFIX\s+([A-Za-z0-9_-]*):\s*<([^>]+)>\s*/i.exec(cursor)
@@ -406,6 +555,7 @@ export function executeReadOnlySparql(
     const patterns = parseTripleStatements(mainWhere, false)
     const optionalPatterns = optionalBlocks.flatMap((blk) => parseTripleStatements(blk, true))
 
+    let matchSteps = 0
     const matchPatternList = (
       initialBindings: Binding[],
       list: readonly TriplePattern[],
@@ -419,13 +569,19 @@ export function executeReadOnlySparql(
         for (const b of current) {
           let anyMatch = false
           for (const t of triples) {
-            const nextVars = { ...b.vars }
+            matchSteps += 1
+            if (matchSteps > MAX_SPARQL_MATCH_STEPS) {
+              throw new Error(
+                `查询匹配步数超过安全上限（${MAX_SPARQL_MATCH_STEPS}），请缩小查询范围或增加过滤条件。`,
+              )
+            }
+            const nextVars = Object.assign(Object.create(null), b.vars) as Record<string, RdfTerm>
             const checkSlot = (
               spec: ReturnType<typeof resolveSparqlTerm>,
               actual: RdfTerm,
             ): boolean => {
               if (spec.kind === 'term') return termsEqual(spec.term, actual)
-              const existing = nextVars[spec.name]
+              const existing = Object.hasOwn(nextVars, spec.name) ? nextVars[spec.name] : undefined
               if (existing) return termsEqual(existing, actual)
               nextVars[spec.name] = actual
               return true
@@ -437,6 +593,11 @@ export function executeReadOnlySparql(
             ) {
               anyMatch = true
               next.push({ vars: nextVars, matched: [...b.matched, t] })
+              if (next.length > MAX_SPARQL_BINDINGS) {
+                throw new Error(
+                  `查询中间绑定数超过安全上限（${MAX_SPARQL_BINDINGS}），请增加连接约束。`,
+                )
+              }
             }
           }
           if (!anyMatch && pat.optional) {
@@ -448,7 +609,10 @@ export function executeReadOnlySparql(
       return current
     }
 
-    let bindings = matchPatternList([{ vars: {}, matched: [] }], patterns)
+    let bindings = matchPatternList(
+      [{ vars: Object.create(null) as Record<string, RdfTerm>, matched: [] }],
+      patterns,
+    )
     if (optionalPatterns.length > 0) {
       bindings = matchPatternList(bindings, optionalPatterns)
     }
@@ -477,7 +641,6 @@ export function executeReadOnlySparql(
       }
     }
 
-    // Parse SELECT projections (supports ?var and COUNT(DISTINCT ?x) AS ?alias)
     type ProjItem =
       | { kind: 'var'; name: string }
       | { kind: 'count'; targetVar: string; distinct: boolean; alias: string }
@@ -485,6 +648,13 @@ export function executeReadOnlySparql(
     const projections: ProjItem[] = []
     if (projectionRaw === '*') {
       const discovered = new Set<string>()
+      for (const pat of [...patterns, ...optionalPatterns]) {
+        for (const rawTerm of [pat.s, pat.p, pat.o]) {
+          if (rawTerm.startsWith('?') || rawTerm.startsWith('$')) {
+            discovered.add(rawTerm.slice(1))
+          }
+        }
+      }
       for (const b of bindings) {
         for (const key of Object.keys(b.vars)) discovered.add(key)
       }
@@ -518,6 +688,7 @@ export function executeReadOnlySparql(
 
     const groupMatch = /GROUP\s+BY\s+((?:\?[A-Za-z0-9_]+\s*)+)/i.exec(tail)
     const orderMatch = /ORDER\s+BY\s+(ASC|DESC)?\s*\(?\s*\?([A-Za-z0-9_]+)\s*\)?/i.exec(tail)
+    const offsetMatch = /OFFSET\s+(\d+)/i.exec(tail)
     const limitMatch = /LIMIT\s+(\d+)/i.exec(tail)
 
     const hasCount = projections.some((p) => p.kind === 'count')
@@ -529,20 +700,33 @@ export function executeReadOnlySparql(
         : projections.filter((p) => p.kind === 'var').map((p) => p.name)
       const buckets = new Map<string, Binding[]>()
       for (const b of bindings) {
-        const key = groupVars.map((gv) => termToDisplay(b.vars[gv], prefixes)).join('\u0001')
+        const key = groupVars
+          .map((gv) => termToDisplay(Object.hasOwn(b.vars, gv) ? b.vars[gv] : undefined, prefixes))
+          .join('\u0001')
         const arr = buckets.get(key)
         if (arr) arr.push(b)
         else buckets.set(key, [b])
       }
+      if (!groupMatch && hasCount && buckets.size === 0) {
+        const emptyRow = Object.create(null) as Record<string, string>
+        for (const p of projections) {
+          if (p.kind === 'var') emptyRow[p.name] = ''
+          else emptyRow[p.alias] = '0'
+        }
+        rows.push(emptyRow)
+      }
       for (const groupBindings of buckets.values()) {
         const first = groupBindings[0]!
-        const row: Record<string, string> = {}
+        const row = Object.create(null) as Record<string, string>
         for (const p of projections) {
           if (p.kind === 'var') {
-            row[p.name] = termToDisplay(first.vars[p.name], prefixes)
+            row[p.name] = termToDisplay(
+              Object.hasOwn(first.vars, p.name) ? first.vars[p.name] : undefined,
+              prefixes,
+            )
           } else {
             const vals = groupBindings
-              .map((gb) => gb.vars[p.targetVar])
+              .map((gb) => (Object.hasOwn(gb.vars, p.targetVar) ? gb.vars[p.targetVar] : undefined))
               .filter((v): v is RdfTerm => Boolean(v))
               .map((v) => termToDisplay(v, prefixes))
             row[p.alias] = String(p.distinct ? new Set(vals).size : vals.length)
@@ -552,10 +736,13 @@ export function executeReadOnlySparql(
       }
     } else {
       for (const b of bindings) {
-        const row: Record<string, string> = {}
+        const row = Object.create(null) as Record<string, string>
         for (const p of projections) {
           if (p.kind === 'var') {
-            row[p.name] = termToDisplay(b.vars[p.name], prefixes)
+            row[p.name] = termToDisplay(
+              Object.hasOwn(b.vars, p.name) ? b.vars[p.name] : undefined,
+              prefixes,
+            )
           }
         }
         rows.push(row)
@@ -563,7 +750,10 @@ export function executeReadOnlySparql(
       if (distinct) {
         const seen = new Set<string>()
         rows = rows.filter((r) => {
-          const k = JSON.stringify(r)
+          const k = projections
+            .filter((p) => p.kind === 'var')
+            .map((p) => `${p.name}=${r[p.name] ?? ''}`)
+            .join('\u0001')
           if (seen.has(k)) return false
           seen.add(k)
           return true
@@ -575,23 +765,26 @@ export function executeReadOnlySparql(
       const dir = (orderMatch[1] ?? 'ASC').toUpperCase()
       const field = orderMatch[2]!
       rows.sort((a, b) => {
-        const va = a[field] ?? ''
-        const vb = b[field] ?? ''
-        const na = Number(va)
-        const nb = Number(vb)
-        const cmp =
-          va !== '' && vb !== '' && Number.isFinite(na) && Number.isFinite(nb)
-            ? na - nb
-            : va.localeCompare(vb, 'zh-CN')
+        const va = Object.hasOwn(a, field) ? (a[field] ?? '') : ''
+        const vb = Object.hasOwn(b, field) ? (b[field] ?? '') : ''
+        const na = parseStrictFiniteNumber(va)
+        const nb = parseStrictFiniteNumber(vb)
+        const cmp = na !== null && nb !== null ? na - nb : va.localeCompare(vb, 'zh-CN')
         return dir === 'DESC' ? -cmp : cmp
       })
     }
 
+    const offset = offsetMatch ? Number(offsetMatch[1]) : 0
+    const startIdx = Number.isFinite(offset) && offset > 0 ? offset : 0
     if (limitMatch) {
       const limit = Number(limitMatch[1])
       if (Number.isFinite(limit) && limit >= 0) {
-        rows = rows.slice(0, limit)
+        rows = rows.slice(startIdx, startIdx + limit)
+      } else if (startIdx > 0) {
+        rows = rows.slice(startIdx)
       }
+    } else if (startIdx > 0) {
+      rows = rows.slice(startIdx)
     }
 
     return {

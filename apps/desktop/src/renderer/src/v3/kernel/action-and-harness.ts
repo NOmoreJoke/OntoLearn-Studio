@@ -15,6 +15,36 @@ import type {
   WritebackDiffRow,
 } from './types'
 
+const BLOCKED_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
+
+function parseStrictFiniteNumber(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return null
+    return Object.is(raw, -0) ? 0 : raw
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) return null
+    if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+      return null
+    }
+    const n = Number(trimmed)
+    if (!Number.isFinite(n)) return null
+    return Object.is(n, -0) ? 0 : n
+  }
+  return null
+}
+
+function readSafeOwnProp(obj: unknown, key: string): { present: boolean; value: unknown } {
+  if (!obj || typeof obj !== 'object' || BLOCKED_PATH_SEGMENTS.has(key)) {
+    return { present: false, value: undefined }
+  }
+  if (!Object.hasOwn(obj, key)) {
+    return { present: false, value: undefined }
+  }
+  return { present: true, value: (obj as Record<string, unknown>)[key] }
+}
+
 export function serializeActionsToOsdkTs(
   actions: readonly ActionTypeSpec[],
   blueprint: OntologyBlueprint,
@@ -84,22 +114,20 @@ function opToJs(op: ActionTypeSpec['preconditions'][number]['op']): string {
 }
 
 function checkScalarCondition(actualRaw: string, op: string, targetRaw: string): boolean {
-  const nActual = Number(actualRaw)
-  const nTarget = Number(targetRaw)
-  const bothNum =
-    actualRaw.trim() !== '' &&
-    targetRaw.trim() !== '' &&
-    Number.isFinite(nActual) &&
-    Number.isFinite(nTarget)
+  const nActual = parseStrictFiniteNumber(actualRaw)
+  const nTarget = parseStrictFiniteNumber(targetRaw)
+  const bothNum = nActual !== null && nTarget !== null
+
+  if (op === 'gt' || op === 'ge' || op === 'lt' || op === 'le') {
+    // Fail-closed: never allow NaN, empty string, or non-numeric string to pass numeric comparisons
+    if (!bothNum) return false
+    if (op === 'gt') return nActual > nTarget
+    if (op === 'ge') return nActual >= nTarget
+    if (op === 'lt') return nActual < nTarget
+    return nActual <= nTarget
+  }
+
   switch (op) {
-    case 'gt':
-      return bothNum ? nActual > nTarget : actualRaw > targetRaw
-    case 'ge':
-      return bothNum ? nActual >= nTarget : actualRaw >= targetRaw
-    case 'lt':
-      return bothNum ? nActual < nTarget : actualRaw < targetRaw
-    case 'le':
-      return bothNum ? nActual <= nTarget : actualRaw <= targetRaw
     case 'eq':
       return bothNum ? nActual === nTarget : actualRaw === targetRaw
     case 'ne':
@@ -107,6 +135,12 @@ function checkScalarCondition(actualRaw: string, op: string, targetRaw: string):
     default:
       return false
   }
+}
+
+function readRowField(row: Record<string, string>, key: string): string {
+  const prop = readSafeOwnProp(row, key)
+  if (!prop.present || prop.value === null || prop.value === undefined) return ''
+  return typeof prop.value === 'string' ? prop.value : String(prop.value)
 }
 
 function runScenarioOption(
@@ -121,26 +155,82 @@ function runScenarioOption(
   let blockedCount = 0
   let totalFinancialImpact = 0
 
+  const maxBatch = Number.isFinite(option.maxBatchCount) ? Math.floor(option.maxBatchCount) : 0
+  if (maxBatch <= 0 || candidates.length === 0) {
+    return {
+      optionId: option.id,
+      optionName: option.name,
+      matchedCount: 0,
+      autoExecutedCount: 0,
+      pendingApprovalCount: 0,
+      blockedCount: 0,
+      totalFinancialImpact: 0,
+      writebackRows: [],
+    }
+  }
+
+  const amount = parseStrictFiniteNumber(option.rewardOrClawbackAmount)
+  const approvalMax = parseStrictFiniteNumber(option.requireManualApprovalAbove)
+  const threshold = parseStrictFiniteNumber(option.minOvertimeOrSeverityThreshold) ?? 0
+  const seenEntityIds = new Set<string>()
+
   for (const row of candidates) {
-    if (matchedCount >= option.maxBatchCount) break
-    const metricVal = Number(
-      row.overtime_minutes ?? row.offsite_count ?? row.clawback_points ?? row.amount ?? '0',
-    )
-    if (Number.isFinite(metricVal) && metricVal < option.minOvertimeOrSeverityThreshold) {
+    if (matchedCount >= maxBatch) break
+
+    const metricRaw =
+      (Object.hasOwn(row, 'overtime_minutes') ? row.overtime_minutes : undefined) ??
+      (Object.hasOwn(row, 'offsite_count') ? row.offsite_count : undefined) ??
+      (Object.hasOwn(row, 'clawback_points') ? row.clawback_points : undefined) ??
+      (Object.hasOwn(row, 'amount') ? row.amount : undefined) ??
+      '0'
+    const metricVal = parseStrictFiniteNumber(metricRaw)
+    if (metricVal === null || metricVal < threshold) {
       continue
     }
+
     matchedCount += 1
 
     const entityId =
-      row.id ??
-      row.case_id ??
-      row.complaint_id ??
-      row.member_id ??
-      row.order_id ??
+      readRowField(row, 'id') ||
+      readRowField(row, 'case_id') ||
+      readRowField(row, 'complaint_id') ||
+      readRowField(row, 'member_id') ||
+      readRowField(row, 'order_id') ||
       `row-${matchedCount}`
 
+    if (seenEntityIds.has(entityId)) {
+      blockedCount += 1
+      const primaryWb = action.writebackTargets[0]
+      writebackRows.push({
+        entityId,
+        table: primaryWb?.targetTable ?? 'target_table',
+        field: primaryWb?.field ?? 'status',
+        oldValue: readRowField(row, primaryWb?.field ?? 'status') || '—',
+        newValue: '未变更（重复单号幂等拦截）',
+        status: 'BLOCKED_PRECONDITION',
+        reason: `幂等保护拦截：实体 ${entityId} 在本批次已处置，禁止重复写回`,
+      })
+      continue
+    }
+    seenEntityIds.add(entityId)
+
+    if (amount === null || amount < 0) {
+      blockedCount += 1
+      const primaryWb = action.writebackTargets[0]
+      writebackRows.push({
+        entityId,
+        table: primaryWb?.targetTable ?? 'target_table',
+        field: primaryWb?.field ?? 'status',
+        oldValue: readRowField(row, primaryWb?.field ?? 'status') || '—',
+        newValue: '未变更（非法金额拦截）',
+        status: 'BLOCKED_PRECONDITION',
+        reason: '金额数据异常（不能为负数或非数字），已拦住',
+      })
+      continue
+    }
+
     const failedPrecond = action.preconditions.find(
-      (pc) => !checkScalarCondition(row[pc.field] ?? '', pc.op, pc.value),
+      (pc) => !checkScalarCondition(readRowField(row, pc.field), pc.op, pc.value),
     )
 
     if (failedPrecond) {
@@ -150,7 +240,7 @@ function runScenarioOption(
         entityId,
         table: primaryWb?.targetTable ?? 'target_table',
         field: primaryWb?.field ?? 'status',
-        oldValue: row[primaryWb?.field ?? 'status'] ?? '—',
+        oldValue: readRowField(row, primaryWb?.field ?? 'status') || '—',
         newValue: '未变更（前置校验拦截）',
         status: 'BLOCKED_PRECONDITION',
         reason: `未满足前置条件：${failedPrecond.label}`,
@@ -158,20 +248,17 @@ function runScenarioOption(
       continue
     }
 
-    const needsApproval = option.rewardOrClawbackAmount > option.requireManualApprovalAbove
+    const needsApproval = approvalMax === null ? true : amount > approvalMax
     if (needsApproval) {
       pendingApprovalCount += 1
     } else {
       autoExecutedCount += 1
-      totalFinancialImpact += option.rewardOrClawbackAmount
+      totalFinancialImpact += amount
     }
 
     for (const wb of action.writebackTargets) {
-      const oldVal = row[wb.field] ?? '待处置'
-      const newVal = wb.newValueTemplate.replaceAll(
-        '${amount}',
-        String(option.rewardOrClawbackAmount),
-      )
+      const oldVal = readRowField(row, wb.field) || '待处置'
+      const newVal = wb.newValueTemplate.replaceAll('${amount}', String(amount))
       writebackRows.push({
         entityId,
         table: wb.targetTable,
@@ -180,8 +267,8 @@ function runScenarioOption(
         newValue: newVal,
         status: needsApproval ? 'PENDING_APPROVAL' : 'AUTO_EXECUTED',
         reason: needsApproval
-          ? `金额 ${option.rewardOrClawbackAmount} 超出自动阈值 ${option.requireManualApprovalAbove}，已转 ${action.approvalPolicy.escalateRole} 审批`
-          : '前置校验通过，沙盘确认后可直接 Writeback',
+          ? `金额 ${amount} 超出自动阈值 ${approvalMax ?? 0}，已转 ${action.approvalPolicy.escalateRole} 审批`
+          : '前置校验通过，确认后可自动办结并更新状态',
       })
     }
   }
@@ -263,7 +350,7 @@ export function serializeHarnessToYaml(spec: AgentHarnessSpec): string {
 function unquoteYaml(raw: string): string {
   const s = raw.trim()
   if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
-    return s.slice(1, -1).replaceAll('\\"', '"')
+    return s.slice(1, -1).replaceAll('\\"', '"').replaceAll('\\\\', '\\')
   }
   return s
 }
@@ -275,7 +362,45 @@ function parseInlineArray(raw: string): string[] {
   }
   const inner = s.slice(1, -1).trim()
   if (!inner) return []
-  return inner.split(',').map((item) => unquoteYaml(item))
+
+  const items: string[] = []
+  let current = ''
+  let quoteChar: '"' | "'" | null = null
+  let escaped = false
+
+  for (let i = 0; i < inner.length; i += 1) {
+    const ch = inner[i]!
+    if (escaped) {
+      current += ch
+      escaped = false
+      continue
+    }
+    if (ch === '\\' && quoteChar !== null) {
+      current += ch
+      escaped = true
+      continue
+    }
+    if (quoteChar !== null) {
+      current += ch
+      if (ch === quoteChar) quoteChar = null
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quoteChar = ch
+      current += ch
+      continue
+    }
+    if (ch === ',') {
+      items.push(unquoteYaml(current))
+      current = ''
+      continue
+    }
+    current += ch
+  }
+  if (current.trim() !== '' || items.length > 0) {
+    items.push(unquoteYaml(current))
+  }
+  return items
 }
 
 export function parseYamlToHarness(
@@ -383,13 +508,16 @@ export function parseYamlToHarness(
         } else if (curConcept) {
           if (key === 'required') curConcept.requiredProperties = parseInlineArray(valRaw)
           else if (key === 'enums') {
-            const enums: Record<string, string[]> = {}
+            const enums: Record<string, string[]> = Object.create(null) as Record<string, string[]>
             const inner = valRaw.replace(/^\{|\}$/g, '').trim()
             if (inner) {
               const pairRe = /([A-Za-z0-9_]+)\s*:\s*(\[[^\]]*\])/g
               let pm = pairRe.exec(inner)
               while (pm) {
-                enums[pm[1]!] = parseInlineArray(pm[2]!)
+                const enumKey = pm[1]!
+                if (!BLOCKED_PATH_SEGMENTS.has(enumKey)) {
+                  enums[enumKey] = parseInlineArray(pm[2]!)
+                }
                 pm = pairRe.exec(inner)
               }
             }
@@ -440,53 +568,154 @@ export function parseYamlToHarness(
   }
 }
 
-function readProposalField(proposal: AgentProposalInput['proposal'], path: string): string {
-  const parts = path.split('.')
-  if (parts[0] === 'proposal') {
-    if (parts[1] === 'intent') return proposal.intent
-    if (parts[1] === 'contextData' && parts[2]) {
-      return String(proposal.contextData[parts[2]] ?? '')
-    }
-    if (parts[1] === 'firstSkillInput' && parts[2]) {
-      const firstInput = proposal.skillCalls[0]?.input
-      return firstInput ? String(firstInput[parts[2]] ?? '') : ''
-    }
-  }
-  if (parts[0] === 'context' && parts[1]) {
-    return String(proposal.contextData[parts[1]] ?? '')
-  }
-  return ''
+type FieldLookup = {
+  blocked: boolean
+  present: boolean
+  value: unknown
+  fieldKey: string
 }
 
-function matchHarnessRule(rule: HarnessRule, proposal: AgentProposalInput['proposal']): boolean {
-  const left = readProposalField(proposal, rule.fieldPath)
-  const right = rule.compareToFieldPath
-    ? readProposalField(proposal, rule.compareToFieldPath)
-    : (rule.value ?? '')
-  const nL = Number(left)
-  const nR = Number(right)
-  const bothNum = left !== '' && right !== '' && Number.isFinite(nL) && Number.isFinite(nR)
-
-  switch (rule.op) {
-    case 'eq':
-      return bothNum ? nL === nR : left === right
-    case 'ne':
-      return bothNum ? nL !== nR : left !== right
-    case 'gt':
-      return bothNum ? nL > nR : left > right
-    case 'lt':
-      return bothNum ? nL < nR : left < right
-    case 'empty':
-      return left.trim() === ''
-    case 'nonEmpty':
-      return left.trim() !== ''
-    case 'contains':
-      return left.includes(right)
-    case 'notContains':
-      return !left.includes(right)
-    default:
-      return false
+function readProposalFieldSafe(
+  proposal: AgentProposalInput['proposal'],
+  path: string,
+  skillCallIndex = 0,
+): FieldLookup {
+  const parts = path.split('.')
+  if (parts.some((seg) => !seg || BLOCKED_PATH_SEGMENTS.has(seg))) {
+    return { blocked: true, present: false, value: undefined, fieldKey: '' }
   }
+
+  if (parts[0] === 'proposal') {
+    if (parts[1] === 'intent' && parts.length === 2) {
+      return { blocked: false, present: true, value: proposal.intent, fieldKey: 'intent' }
+    }
+    if (parts[1] === 'contextData' && parts[2] && parts.length === 3) {
+      const prop = readSafeOwnProp(proposal.contextData, parts[2])
+      return { blocked: false, present: prop.present, value: prop.value, fieldKey: parts[2] }
+    }
+    if (parts[1] === 'firstSkillInput' && parts[2] && parts.length === 3) {
+      const targetCall = proposal.skillCalls?.[skillCallIndex]
+      const targetInput =
+        targetCall && typeof targetCall === 'object' ? targetCall.input : undefined
+      const prop = readSafeOwnProp(targetInput, parts[2])
+      return { blocked: false, present: prop.present, value: prop.value, fieldKey: parts[2] }
+    }
+  }
+  if (parts[0] === 'context' && parts[1] && parts.length === 2) {
+    const prop = readSafeOwnProp(proposal.contextData, parts[1])
+    return { blocked: false, present: prop.present, value: prop.value, fieldKey: parts[1] }
+  }
+  return {
+    blocked: false,
+    present: false,
+    value: undefined,
+    fieldKey: parts[parts.length - 1] ?? '',
+  }
+}
+
+function isRuleViolatedAtSkillIndex(
+  rule: HarnessRule,
+  proposal: AgentProposalInput['proposal'],
+  skillMap: ReadonlyMap<string, HarnessSkillContract>,
+  skillIdx: number,
+): boolean {
+  const left = readProposalFieldSafe(proposal, rule.fieldPath, skillIdx)
+  if (left.blocked) return true
+
+  const right: FieldLookup = rule.compareToFieldPath
+    ? readProposalFieldSafe(proposal, rule.compareToFieldPath, skillIdx)
+    : { blocked: false, present: true, value: rule.value ?? '', fieldKey: '' }
+  if (right.blocked) return true
+
+  const isSkillInputPath = rule.fieldPath.startsWith('proposal.firstSkillInput.')
+  const targetCall = proposal.skillCalls?.[skillIdx]
+  const targetContract =
+    targetCall && typeof targetCall === 'object' ? skillMap.get(targetCall.name) : undefined
+  const isRequiredSkillParam =
+    isSkillInputPath && Boolean(targetContract?.requiredParams.includes(left.fieldKey))
+
+  if (
+    isSkillInputPath &&
+    isRequiredSkillParam &&
+    (!targetCall?.input || typeof targetCall.input !== 'object')
+  ) {
+    return true
+  }
+
+  if (rule.op === 'gt' || rule.op === 'lt') {
+    if (!left.present && !isRequiredSkillParam) {
+      return rule.type === 'MUST'
+    }
+    const nL = parseStrictFiniteNumber(left.value)
+    const nR = parseStrictFiniteNumber(right.value)
+    // Fail-closed: null, undefined, NaN, Infinity, or non-numeric string cannot bypass numeric rules
+    if (nL === null || nR === null) {
+      return true
+    }
+    const matched = rule.op === 'gt' ? nL > nR : nL < nR
+    return (rule.type === 'MUST_NOT' && matched) || (rule.type === 'MUST' && !matched)
+  }
+
+  if (rule.op === 'ne' && isRequiredSkillParam && !left.present) {
+    return true
+  }
+
+  const sL =
+    left.present && left.value !== null && left.value !== undefined ? String(left.value) : ''
+  const sR =
+    right.present && right.value !== null && right.value !== undefined ? String(right.value) : ''
+
+  let matched: boolean
+  switch (rule.op) {
+    case 'eq': {
+      const nL = parseStrictFiniteNumber(left.value)
+      const nR = parseStrictFiniteNumber(right.value)
+      matched = nL !== null && nR !== null ? nL === nR : left.present && right.present && sL === sR
+      break
+    }
+    case 'ne': {
+      const nL = parseStrictFiniteNumber(left.value)
+      const nR = parseStrictFiniteNumber(right.value)
+      matched = nL !== null && nR !== null ? nL !== nR : left.present && right.present && sL !== sR
+      break
+    }
+    case 'empty':
+      matched = sL.trim() === ''
+      break
+    case 'nonEmpty':
+      matched = sL.trim() !== ''
+      break
+    case 'contains':
+      matched = sL.includes(sR)
+      break
+    case 'notContains':
+      matched = !sL.includes(sR)
+      break
+    default:
+      matched = false
+  }
+
+  return (rule.type === 'MUST_NOT' && matched) || (rule.type === 'MUST' && !matched)
+}
+
+function isRuleViolated(
+  rule: HarnessRule,
+  proposal: AgentProposalInput['proposal'],
+  skillMap: ReadonlyMap<string, HarnessSkillContract>,
+): boolean {
+  const usesSkillInput =
+    rule.fieldPath.startsWith('proposal.firstSkillInput.') ||
+    Boolean(rule.compareToFieldPath?.startsWith('proposal.firstSkillInput.'))
+  if (!usesSkillInput || proposal.skillCalls.length <= 1) {
+    return isRuleViolatedAtSkillIndex(rule, proposal, skillMap, 0)
+  }
+  // Evaluate skill-input rules against EVERY skill call to prevent multi-skillCall bypasses
+  for (let idx = 0; idx < proposal.skillCalls.length; idx += 1) {
+    if (isRuleViolatedAtSkillIndex(rule, proposal, skillMap, idx)) {
+      return true
+    }
+  }
+  return false
 }
 
 export function evaluateProposalWithHarness(
@@ -494,28 +723,59 @@ export function evaluateProposalWithHarness(
   input: AgentProposalInput,
 ): HarnessEvaluationTrace {
   const layers: HarnessLayerCheck[] = []
-  const p = input.proposal
+  const rawProposal = input && typeof input === 'object' ? input.proposal : undefined
+  const validProposalObj = Boolean(rawProposal && typeof rawProposal === 'object')
+  const p: AgentProposalInput['proposal'] = {
+    intent: validProposalObj && typeof rawProposal?.intent === 'string' ? rawProposal.intent : '',
+    entities: validProposalObj && Array.isArray(rawProposal?.entities) ? rawProposal.entities : [],
+    completedSteps:
+      validProposalObj && Array.isArray(rawProposal?.completedSteps)
+        ? rawProposal.completedSteps
+        : [],
+    skillCalls:
+      validProposalObj && Array.isArray(rawProposal?.skillCalls) ? rawProposal.skillCalls : [],
+    contextData:
+      validProposalObj && rawProposal?.contextData && typeof rawProposal.contextData === 'object'
+        ? rawProposal.contextData
+        : {},
+  }
+
+  const skillMap = new Map(spec.skills.map((s) => [s.name, s]))
 
   // 1. Concept Layer
   const conceptMap = new Map(spec.concepts.map((c) => [c.name, c]))
-  let conceptFailed: string | undefined
+  let conceptFailed: string | undefined = validProposalObj
+    ? undefined
+    : '拦截非法提案格式：proposal 字段缺失或无效。'
   for (const ent of p.entities) {
-    const cDef = conceptMap.get(ent.type)
-    if (!cDef) {
-      conceptFailed = `拦截幻觉概念：模型编造了本体中不存在的概念 "${ent.type}"。`
+    if (conceptFailed) break
+    if (!ent || typeof ent !== 'object') {
+      conceptFailed = '拦截非法概念实体格式。'
       break
     }
+    const cDef = conceptMap.get(ent.type)
+    if (!cDef) {
+      conceptFailed = `拦截幻觉概念：模型编造了本体中不存在的概念 "${String(ent.type)}"。`
+      break
+    }
+    const propsObj = ent.properties
     for (const reqProp of cDef.requiredProperties) {
-      if (ent.properties[reqProp] === undefined || String(ent.properties[reqProp]).trim() === '') {
+      const prop = readSafeOwnProp(propsObj, reqProp)
+      if (
+        !prop.present ||
+        prop.value === null ||
+        prop.value === undefined ||
+        String(prop.value).trim() === ''
+      ) {
         conceptFailed = `概念属性缺失：${ent.type}.${reqProp} 为必填标识字段。`
         break
       }
     }
     if (!conceptFailed && cDef.enums) {
       for (const [propName, allowed] of Object.entries(cDef.enums)) {
-        const actual = ent.properties[propName]
-        if (actual !== undefined && !allowed.includes(String(actual))) {
-          conceptFailed = `属性枚举越界：${ent.type}.${propName}="${String(actual)}" 不在允许列表 [${allowed.join(', ')}] 内。`
+        const prop = readSafeOwnProp(propsObj, propName)
+        if (prop.present && prop.value !== undefined && !allowed.includes(String(prop.value))) {
+          conceptFailed = `属性枚举越界：${ent.type}.${propName}="${String(prop.value)}" 不在允许列表 [${allowed.join(', ')}] 内。`
           break
         }
       }
@@ -530,12 +790,11 @@ export function evaluateProposalWithHarness(
 
   // 2. Rule Layer
   let ruleWorst: 'PASS' | 'WARN' | 'ESCALATE' | 'BLOCK' = 'PASS'
-  let ruleMsg = `已核验 ${spec.rules.length} 条 MUST/MUST_NOT 业务规则，未触发红线。`
+  let ruleMsg = `已核验 ${spec.rules.length} 条业务红线规则，未触发拦截。`
   let hitRuleId: string | undefined
   const rank = { PASS: 0, WARN: 1, ESCALATE: 2, BLOCK: 3 } as const
   for (const rule of spec.rules) {
-    const matched = matchHarnessRule(rule, p)
-    const violated = (rule.type === 'MUST_NOT' && matched) || (rule.type === 'MUST' && !matched)
+    const violated = isRuleViolated(rule, p, skillMap)
     if (violated && rule.action !== 'ALLOW') {
       if (rank[rule.action] > rank[ruleWorst]) {
         ruleWorst = rule.action
@@ -551,25 +810,51 @@ export function evaluateProposalWithHarness(
     message: ruleMsg,
   })
 
-  // 3. SOP Layer
+  // 3. SOP Layer (checks both required completion AND strict step ordering)
+  const orderedSop = [...spec.sopSteps].sort((a, b) => a.step - b.step)
+  const stepByAction = new Map(orderedSop.map((s) => [s.action, s]))
   const doneSet = new Set(p.completedSteps)
-  const missingSteps = spec.sopSteps.filter((s) => s.required && !doneSet.has(s.action))
+  const missingSteps = orderedSop.filter((s) => s.required && !doneSet.has(s.action))
+
+  let orderViolationMsg: string | undefined
+  if (missingSteps.length === 0) {
+    let maxStepSeen = -Infinity
+    let maxStepSpec: HarnessSopStep | undefined
+    for (const actionName of p.completedSteps) {
+      const stepSpec = stepByAction.get(actionName)
+      if (!stepSpec) continue
+      if (stepSpec.step < maxStepSeen && maxStepSpec) {
+        orderViolationMsg = `流程越序拦截：步骤 "${stepSpec.action}" (第 ${stepSpec.step} 步) 不得在 "${maxStepSpec.action}" (第 ${maxStepSpec.step} 步) 之后执行。`
+        break
+      }
+      if (stepSpec.step > maxStepSeen) {
+        maxStepSeen = stepSpec.step
+        maxStepSpec = stepSpec
+      }
+    }
+  }
+
+  const sopBlocked = missingSteps.length > 0 || Boolean(orderViolationMsg)
   layers.push({
     layer: 'SOP',
-    status: missingSteps.length > 0 ? 'BLOCK' : 'PASS',
+    status: sopBlocked ? 'BLOCK' : 'PASS',
     message:
-      missingSteps.length > 0
+      orderViolationMsg ??
+      (missingSteps.length > 0
         ? `流程越序拦截：跳过了必需 SOP 步骤 [${missingSteps.map((s) => `${s.step}.${s.description}`).join('、')}]。`
-        : `已完成全部 ${spec.sopSteps.filter((s) => s.required).length} 个必经 SOP 步骤。`,
+        : `已完成全部 ${orderedSop.filter((s) => s.required).length} 个必经 SOP 步骤且顺序合规。`),
   })
 
   // 4. Skill / Action Whitelist Layer
-  const skillMap = new Map(spec.skills.map((s) => [s.name, s]))
   let skillFailed: string | undefined
   for (const call of p.skillCalls) {
+    if (!call || typeof call !== 'object') {
+      skillFailed = '工具调用格式非法。'
+      break
+    }
     const contract = skillMap.get(call.name)
     if (!contract) {
-      skillFailed = `工具越权拦截：未在技能白名单中注册工具 "${call.name}"。`
+      skillFailed = `工具越权拦截：未在技能白名单中注册工具 "${String(call.name)}"。`
       break
     }
     if (!contract.allowed) {
@@ -577,7 +862,14 @@ export function evaluateProposalWithHarness(
       break
     }
     for (const reqParam of contract.requiredParams) {
-      if (call.input[reqParam] === undefined || String(call.input[reqParam]).trim() === '') {
+      const paramProp = readSafeOwnProp(call.input, reqParam)
+      if (
+        !paramProp.present ||
+        paramProp.value === null ||
+        paramProp.value === undefined ||
+        (typeof paramProp.value === 'number' && Number.isNaN(paramProp.value)) ||
+        String(paramProp.value).trim() === ''
+      ) {
         skillFailed = `工具契约校验失败：调用 "${call.name}" 缺少必填参数 "${reqParam}"。`
         break
       }
@@ -596,7 +888,8 @@ export function evaluateProposalWithHarness(
   else if (layers.some((l) => l.status === 'ESCALATE')) verdict = 'ESCALATE'
 
   return {
-    proposalId: input.id,
+    proposalId:
+      input && typeof input === 'object' && typeof input.id === 'string' ? input.id : 'unknown',
     verdict,
     layers,
   }
