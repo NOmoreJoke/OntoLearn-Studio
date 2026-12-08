@@ -20,6 +20,7 @@ interface Stage5AgentHarnessProps {
   onUpdateHarnessSpec: (next: AgentHarnessSpec, label: string) => void
   onEvaluationComplete: (trace: HarnessEvaluationTrace) => void
   examMode?: boolean
+  rubricTitle?: string
   rubricChecks: readonly RubricCheckItem[]
   rubricPassed: boolean
   onOpenExportModal: () => void
@@ -117,6 +118,7 @@ export function Stage5AgentHarness({
   onUpdateHarnessSpec,
   onEvaluationComplete,
   examMode = false,
+  rubricTitle,
   rubricChecks,
   rubricPassed,
   onOpenExportModal,
@@ -216,6 +218,14 @@ export function Stage5AgentHarness({
   const showAnatomy = perspective !== 'engineer'
   const showEngineer = perspective !== 'anatomy'
 
+  const resolvedRubricTitle =
+    rubricTitle ??
+    (examMode
+      ? '今世缘实战通关核验'
+      : harnessSpec.domain === 'tea_customer_care'
+        ? '知味茶饮实训通关核验'
+        : '自由建表通关核验')
+
   return (
     <div className="v3-stage-root" data-testid="stage-5-harness">
       <div className="v3-gate-strip" data-testid="stage5-gates-strip">
@@ -240,6 +250,7 @@ export function Stage5AgentHarness({
               badgeText = '已阻断后续'
             }
           }
+
           return (
             <article
               key={gate.layer}
@@ -437,7 +448,7 @@ export function Stage5AgentHarness({
 
             <div className="v3-panel v3-rubric-summary-box" data-testid="stage5-rubric-summary">
               <div className="v3-panel-header">
-                <strong>{examMode ? '今世缘实战通关核验' : '知味茶饮实训通关核验'}</strong>
+                <strong>{resolvedRubricTitle}</strong>
                 <span className={`v3-mini-pill ${rubricPassed ? 'is-pass' : 'is-warn'}`}>
                   {rubricChecks.filter((c) => c.passed).length} / {rubricChecks.length} 项
                 </span>

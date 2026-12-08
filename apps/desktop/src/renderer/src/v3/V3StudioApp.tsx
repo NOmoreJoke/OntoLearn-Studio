@@ -69,6 +69,7 @@ interface TrackWorkspaceState {
   derivationRules: readonly DerivationRuleSpec[]
   sparqlQuestions: readonly SparqlPresetQuestion[]
   activeSparqlText: string
+  stage2Verified: boolean
   queryVerified: boolean
   actionSpec: ActionTypeSpec
   scenarioOptionA: ScenarioPolicyOption
@@ -297,6 +298,7 @@ LIMIT 20`
       },
     ],
     activeSparqlText: sparql,
+    stage2Verified: false,
     queryVerified: false,
     actionSpec,
     scenarioOptionA: {
@@ -366,6 +368,7 @@ function createInitialTrackWorkspace(trackId: StudioTrackId): TrackWorkspaceStat
       derivationRules: TEA_SCENARIO_PACK.derivationRules,
       sparqlQuestions: TEA_SCENARIO_PACK.sparqlQuestions,
       activeSparqlText: TEA_SCENARIO_PACK.sparqlQuestions[0]?.sparql ?? '',
+      stage2Verified: false,
       queryVerified: false,
       actionSpec: TEA_SCENARIO_PACK.actionSpec,
       scenarioOptionA: TEA_SCENARIO_PACK.scenarioOptionA,
@@ -388,6 +391,7 @@ function createInitialTrackWorkspace(trackId: StudioTrackId): TrackWorkspaceStat
       derivationRules: JINSHIYUAN_DERIVATION_RULES,
       sparqlQuestions: JINSHIYUAN_SPARQL_QUESTIONS,
       activeSparqlText: JINSHIYUAN_SPARQL_QUESTIONS[0]?.sparql ?? '',
+      stage2Verified: false,
       queryVerified: false,
       actionSpec: JINSHIYUAN_ACTION_SPEC,
       scenarioOptionA: JINSHIYUAN_SCENARIO_A,
@@ -416,6 +420,7 @@ export function V3StudioApp(): JSX.Element {
   const [referenceOpen, setReferenceOpen] = useState<boolean>(false)
   const [csvImportOpen, setCsvImportOpen] = useState<boolean>(false)
   const [exportModalOpen, setExportModalOpen] = useState<boolean>(false)
+  const [resetNonce, setResetNonce] = useState<number>(0)
 
   const [trackHistory, setTrackHistory] = useState<Record<StudioTrackId, TrackHistoryState>>(() =>
     createInitialTrackHistory(),
@@ -476,6 +481,7 @@ export function V3StudioApp(): JSX.Element {
       ...prevAll,
       [track]: { present: fresh, past: [] },
     }))
+    setResetNonce((n) => n + 1)
     setActiveStage('stage-1-anatomy')
     setViewMode(track === 'free-studio' ? 'free-hub' : 'stage-workspace')
   }
@@ -554,6 +560,9 @@ export function V3StudioApp(): JSX.Element {
         shaclShapes: current.shaclShapes,
         derivationRules: current.derivationRules,
         harnessSpec: current.harnessSpec,
+        stage2Verified: current.stage2Verified,
+        queryVerified: current.queryVerified,
+        harnessVerified: current.lastHarnessTrace !== null,
       })
     }
     const entityCount = Object.keys(hydration.instanceTypeIndex).length
@@ -609,6 +618,7 @@ export function V3StudioApp(): JSX.Element {
     current.schemaDriftInjected,
     current.selectedPolicyId,
     current.shaclShapes,
+    current.stage2Verified,
     hydration.identityCollisions.length,
     hydration.instanceTypeIndex,
     track,
@@ -933,6 +943,7 @@ export function V3StudioApp(): JSX.Element {
 
               {activeStage === 'stage-1-anatomy' ? (
                 <Stage1TableAnatomy
+                  key={`${track}-${resetNonce}`}
                   perspective="dual"
                   tables={activeTables}
                   blueprint={current.blueprint}
@@ -976,17 +987,23 @@ export function V3StudioApp(): JSX.Element {
 
               {activeStage === 'stage-2-rules-shacl' ? (
                 <Stage2RulesAndShacl
+                  key={`${track}-${resetNonce}`}
                   perspective="dual"
                   track={track}
                   useStressDataset={current.useStressDataset}
                   onToggleStressDataset={(useStress) =>
-                    commitState((prev) => ({ ...prev, useStressDataset: useStress }))
+                    commitState((prev) => ({
+                      ...prev,
+                      useStressDataset: useStress,
+                      stage2Verified: true,
+                    }))
                   }
                   schemaDriftInjected={current.schemaDriftInjected}
                   onToggleSchemaDrift={(injected) =>
                     commitState((prev) => ({
                       ...prev,
                       schemaDriftInjected: injected,
+                      stage2Verified: true,
                       mappings: !injected
                         ? prev.mappings.map((m) =>
                             m.sourceTableId === 'orders_wide'
@@ -1006,6 +1023,7 @@ export function V3StudioApp(): JSX.Element {
                       ? () =>
                           commitState((prev) => ({
                             ...prev,
+                            stage2Verified: true,
                             mappings: prev.mappings.map((m) =>
                               m.sourceTableId === 'orders_wide'
                                 ? {
@@ -1029,19 +1047,31 @@ export function V3StudioApp(): JSX.Element {
                   shaclResult={shaclResult}
                   stagePassed={stageSteps[1]?.passed ?? false}
                   onUpdateShaclShapes={(next) =>
-                    commitState((prev) => ({ ...prev, shaclShapes: next }))
+                    commitState((prev) => ({ ...prev, shaclShapes: next, stage2Verified: true }))
                   }
                   onUpdateDerivationRules={(next) =>
-                    commitState((prev) => ({ ...prev, derivationRules: next }))
+                    commitState((prev) => ({
+                      ...prev,
+                      derivationRules: next,
+                      stage2Verified: true,
+                    }))
                   }
-                  onNextStage={() => setActiveStage('stage-3-sparql')}
+                  onVerifyStage2={() =>
+                    updatePresentNoHistory((prev) => ({ ...prev, stage2Verified: true }))
+                  }
+                  onNextStage={() => {
+                    updatePresentNoHistory((prev) => ({ ...prev, stage2Verified: true }))
+                    setActiveStage('stage-3-sparql')
+                  }}
                 />
               ) : null}
 
               {activeStage === 'stage-3-sparql' ? (
                 <Stage3SparqlTraversal
+                  key={`${track}-${resetNonce}`}
                   perspective="dual"
                   blueprint={current.blueprint}
+                  tableCount={activeTables.length}
                   assertedTriples={hydration.triples}
                   inferredTriples={reasoning.inferredTriples}
                   questions={current.sparqlQuestions}
@@ -1059,6 +1089,7 @@ export function V3StudioApp(): JSX.Element {
 
               {activeStage === 'stage-4-action' ? (
                 <Stage4ActionAndScenario
+                  key={`${track}-${resetNonce}`}
                   perspective="dual"
                   blueprint={current.blueprint}
                   actionSpec={current.actionSpec}
@@ -1080,16 +1111,22 @@ export function V3StudioApp(): JSX.Element {
 
               {activeStage === 'stage-5-harness' ? (
                 <Stage5AgentHarness
+                  key={`${track}-${resetNonce}`}
                   perspective="dual"
                   harnessSpec={current.harnessSpec}
                   presetProposals={current.presetProposals}
                   onUpdateHarnessSpec={(next) =>
-                    commitState((prev) => ({ ...prev, harnessSpec: next }))
+                    commitState((prev) => ({
+                      ...prev,
+                      harnessSpec: next,
+                      lastHarnessTrace: null,
+                    }))
                   }
                   onEvaluationComplete={(nextTrace) =>
                     updatePresentNoHistory((prev) => ({ ...prev, lastHarnessTrace: nextTrace }))
                   }
                   examMode={track === 'jinshiyuan-exam'}
+                  rubricTitle={`${trackLabel}通关核验`}
                   rubricChecks={rubricReport.items}
                   rubricPassed={rubricReport.allPassed}
                   onOpenExportModal={() => setExportModalOpen(true)}
@@ -1104,6 +1141,7 @@ export function V3StudioApp(): JSX.Element {
           onClose={() => setReferenceOpen(false)}
           rubricChecks={rubricReport.items}
           trackTitle={trackLabel}
+          track={track}
         />
       </div>
 

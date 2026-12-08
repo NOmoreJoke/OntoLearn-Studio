@@ -213,8 +213,10 @@ export function V3CsvImportModal({
             <div className="v3-stack-xs">
               <div className="v3-alert is-info" data-testid="csv-import-preview">
                 表格格式检查通过：识别到 {previewResult.table.columns.length} 个业务列（
-                {previewResult.table.columns.map((c) => c.key).join(', ')}），共{' '}
-                {previewResult.table.rows.length} 条记录。
+                {previewResult.table.columns
+                  .map((c) => (c.label && c.label !== c.key ? `${c.label}(${c.key})` : c.key))
+                  .join(', ')}
+                ），共 {previewResult.table.rows.length} 条记录。
               </div>
               {hasWarnings ? (
                 <div className="v3-alert is-warning" data-testid="csv-import-warnings">

@@ -194,6 +194,9 @@ test('V3 first-principles studio: all 10 Round-2 screens, edge cases & responsiv
     await page.getByTestId('stage1-ttl-editor').fill(validTurtle)
     await page.getByTestId('stage1-apply-ttl-btn').click()
     await expect(page.getByTestId('stage1-ttl-feedback')).toContainText('已同步')
+
+    // Inject an unapplied local Turtle draft, then test cross-track isolation later
+    await page.getByTestId('stage1-ttl-editor').fill('# STALE_UNAPPLIED_TEA_DRAFT')
     await page.getByTestId('stage1-archive-toggle').click()
     await assertNoForbiddenJargon(page, '01A-post')
     await saveShot(page, 'v3-1440-01a.png')
@@ -361,12 +364,39 @@ test('V3 first-principles studio: all 10 Round-2 screens, edge cases & responsiv
     await assertNoForbiddenJargon(page, '01E-post')
     await saveShot(page, 'v3-1440-01e.png')
 
-    // 8. 02A Jinshiyuan 6-table Exam: initial incomplete -> manual wiring -> 4/4 green
+    // 8. 02A Jinshiyuan 6-table Exam: initial incomplete + no answer leaks -> Stage 1..5 -> 4/4 green
     await page.getByTestId('track-jinshiyuan-exam').click()
     await expect(page.getByTestId('jinshiyuan-exam-overview')).toBeVisible()
     await assertNoHorizontalOverflow(page)
     await assertSinglePrimaryCta(page, '02A')
     await assertNoForbiddenJargon(page, '02A')
+
+    // Verify cross-track draft isolation: unapplied Tea Turtle draft never leaks into Exam Stage 1
+    await page.getByTestId('stage1-archive-toggle').click()
+    const examInitialTtl = await page.getByTestId('stage1-ttl-editor').inputValue()
+    expect(examInitialTtl).not.toContain('STALE_UNAPPLIED_TEA_DRAFT')
+    await page.getByTestId('stage1-archive-toggle').click()
+
+    // Verify zero leaked exam IDs/links in overview brief, nickname alert, trace diagram & scorecard
+    const leakedExamTokens = [
+      'DLR_NJ_001',
+      'DEV_BLACK_000',
+      'MBR_005700',
+      'MBR_014838',
+      'scansBottle',
+      'scanAtDealer',
+    ]
+    for (const selector of [
+      '.v3-exam-brief-card',
+      '[data-testid="exam-nickname-alert"]',
+      '[data-testid="exam-trace-diagram"]',
+      '[data-testid="exam-scorecard"]',
+    ]) {
+      const regionText = await page.locator(selector).innerText()
+      for (const token of leakedExamTokens) {
+        expect(regionText, `Exam region ${selector} leaked "${token}"`).not.toContain(token)
+      }
+    }
 
     await expect(page.getByTestId('v3-rubric-summary')).toContainText('进行中')
     await expect(page.getByTestId('exam-scorecard')).toContainText('考核中')
@@ -400,6 +430,28 @@ test('V3 first-principles studio: all 10 Round-2 screens, edge cases & responsiv
     await page.getByTestId('stage1-link-target-select').selectOption('Dealer')
     await page.getByTestId('stage1-link-prop-id').fill('caseForDealer')
     await page.getByTestId('stage1-upgrade-link-btn').click()
+
+    // Cheat-proof Gate 3 verification: Stage 1 wiring alone MUST NOT pass 4/4
+    await expect(page.getByTestId('v3-rubric-summary')).toContainText('进行中')
+    await expect(page.getByTestId('exam-scorecard')).not.toContainText('4 / 4 项全部达成')
+
+    // Step through Stage 2 -> Stage 3 (run queries) -> Stage 4 -> Stage 5 (run proposal)
+    await page.getByTestId('stage1-next-btn').click()
+    await expect(page.getByTestId('stage-2-rules-shacl')).toBeVisible()
+    await page.getByTestId('stage2-next-btn').click()
+    await expect(page.getByTestId('stage-3-sparql')).toBeVisible()
+
+    await page.getByTestId('sparql-question-Q-JSY-01').click()
+    await expect(page.getByTestId('stage3-result-table')).toContainText('DLR_NJ_001')
+    await page.getByTestId('sparql-question-Q-JSY-02').click()
+    await expect(page.getByTestId('stage3-result-table')).toContainText('DEV_BLACK_000')
+    await page.getByTestId('stage3-next-btn').click()
+    await expect(page.getByTestId('stage-4-action')).toBeVisible()
+
+    await page.getByTestId('stage4-next-btn').click()
+    await expect(page.getByTestId('stage-5-harness')).toBeVisible()
+    await page.getByTestId('proposal-preset-P-JSY-1').click()
+    await expect(page.getByTestId('stage5-trace-result')).toHaveAttribute('data-verdict', 'ALLOW')
 
     await expect(page.getByTestId('v3-rubric-summary')).toContainText('达标 4/4 (全部通过)')
     await expect(page.getByTestId('exam-scorecard')).toContainText('4 / 4 项全部达成')
@@ -487,10 +539,14 @@ test('V3 first-principles studio: all 10 Round-2 screens, edge cases & responsiv
     await assertNoForbiddenJargon(page, '02C-1')
     await saveShot(page, 'v3-390-02c1.png')
 
-    // Open Glossary bottom drawer -> search + empty-search + all 3 tabs
+    // Open Glossary bottom drawer -> search + empty-search + all 3 tabs + zero leaked exam tokens
     await page.getByTestId('v3-toggle-reference-btn').click()
     const rail = page.getByTestId('v3-reference-rail')
     await expect(rail).toBeVisible()
+    const railText = await rail.innerText()
+    for (const token of leakedExamTokens) {
+      expect(railText, `Glossary drawer leaked "${token}"`).not.toContain(token)
+    }
 
     await page.getByTestId('v3-glossary-search').fill('身份证')
     await expect(page.getByTestId('v3-rail-glossary')).toContainText('唯一身份证')
@@ -514,6 +570,11 @@ test('V3 first-principles studio: all 10 Round-2 screens, edge cases & responsiv
 
     await page.getByTestId('v3-glossary-mobile-done-btn').click()
     await expect(rail).not.toHaveClass(/is-open/)
+    await assertNoHorizontalOverflow(page)
+
+    // Verify mobile primary CTA (stage1-mobile-next-btn) commits role & advances cleanly to Stage 2
+    await page.getByTestId('stage1-mobile-next-btn').click()
+    await expect(page.getByTestId('stage-2-rules-shacl')).toBeVisible()
     await assertNoHorizontalOverflow(page)
   } finally {
     await application.close()

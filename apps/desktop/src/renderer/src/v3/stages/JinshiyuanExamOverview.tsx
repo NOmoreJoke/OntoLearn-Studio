@@ -134,9 +134,8 @@ export function JinshiyuanExamOverview({
               </span>
             </div>
             <p className="v3-small-copy">
-              请独立梳理 6 张酒企真实台账：查明南京授权酒为何未报备跨城流向苏州与上海，揪出 4
-              个账号共用黑产设备 <code>DEV_BLACK_000</code>{' '}
-              刷分团伙，并确保同昵称「缘聚行者」的两位会员严格按会员主编号区分。
+              请独立梳理 6
+              张酒企真实台账：查明南京授权酒为何未报备跨城流向苏州与上海，揪出多账号共用同一异常设备刷分的团伙，并确保同昵称「缘聚行者」的两位会员严格按会员主编号区分。
             </p>
           </div>
 
@@ -246,8 +245,7 @@ export function JinshiyuanExamOverview({
               ) : (
                 <div className="v3-alert is-warning" data-testid="exam-nickname-alert">
                   <strong>防重名提醒：</strong>
-                  会员 <code>MBR_005700</code> 与 <code>MBR_014838</code>{' '}
-                  昵称同为「缘聚行者」，系统已按会员主编号分开建档，不会误合并两人积分。
+                  不同会员存在相同昵称「缘聚行者」（需按主编号区分），系统已按会员主编号分开建档，不会误合并两人积分。
                 </div>
               )}
             </div>
@@ -274,8 +272,8 @@ export function JinshiyuanExamOverview({
                 data-wired={String(linkStatus.dealerWired)}
               >
                 <span className="v3-mini-pill is-danger">疑似窜货经销商</span>
-                <strong>南京缘聚商贸</strong>
-                <span className="v3-muted-text">DLR_NJ_001 · 授权南京市</span>
+                <strong>疑似跨区窜货经销商</strong>
+                <span className="v3-muted-text">核查授权销售城市与实际流向</span>
               </div>
 
               <div
@@ -290,8 +288,8 @@ export function JinshiyuanExamOverview({
                 data-wired={String(linkStatus.bottleWired)}
               >
                 <span className="v3-mini-pill">单瓶码溯源</span>
-                <strong>单瓶 BTL_2026_001</strong>
-                <span className="v3-muted-text">BOX_001 · 授权南京市</span>
+                <strong>单瓶物理溯源码</strong>
+                <span className="v3-muted-text">绑定箱码批次与出厂授权城市</span>
               </div>
 
               <div
@@ -300,8 +298,8 @@ export function JinshiyuanExamOverview({
               >
                 <span>
                   {linkStatus.scanBottleWired && linkStatus.scanDealerWired
-                    ? '异地未报备 →'
-                    : '待连线 scansBottle / scanAtDealer'}
+                    ? '已连线 · 异地未报备 →'
+                    : '待连线'}
                 </span>
               </div>
 
@@ -310,8 +308,8 @@ export function JinshiyuanExamOverview({
                 data-wired={String(linkStatus.scanBottleWired)}
               >
                 <span className="v3-mini-pill is-warn">异地异常扫码</span>
-                <strong>苏州扫码 SCN_001</strong>
-                <span className="v3-muted-text">苏州市 · 异地报备单为空</span>
+                <strong>未报备异地扫码记录</strong>
+                <span className="v3-muted-text">排查扫码城市与报备单号</span>
               </div>
 
               <div
@@ -319,15 +317,15 @@ export function JinshiyuanExamOverview({
                 data-wired={String(linkStatus.terminalWired)}
               >
                 <span className="v3-mini-pill">终端门店</span>
-                <strong>六合祥缘烟酒店</strong>
-                <span className="v3-muted-text">TERM_00001 · MBR_011297</span>
+                <strong>下游签约终端门店</strong>
+                <span className="v3-muted-text">关联上级经销商与门店负责人</span>
               </div>
 
               <div
                 className={`v3-exam-edge ${linkStatus.scanMemberWired ? 'is-wired' : 'is-unwired'}`}
                 data-wired={String(linkStatus.scanMemberWired)}
               >
-                <span>同设备作弊 →</span>
+                <span>同设备关联 →</span>
               </div>
 
               <div
@@ -335,17 +333,15 @@ export function JinshiyuanExamOverview({
                 data-wired={String(linkStatus.scanMemberWired)}
               >
                 <span className="v3-mini-pill is-danger">黑产高风险团伙</span>
-                <strong>4 位关联会员</strong>
-                <span className="v3-muted-text">设备 DEV_BLACK_000 · 含重名</span>
+                <strong>疑似刷分设备关联会员</strong>
+                <span className="v3-muted-text">多账户共用异常设备 · 含同昵称</span>
               </div>
 
               <div
                 className={`v3-exam-edge ${linkStatus.riskFullyWired ? 'is-wired' : 'is-unwired'}`}
                 data-wired={String(linkStatus.riskFullyWired)}
               >
-                <span>
-                  {linkStatus.riskFullyWired ? '立案追缴 →' : '待映射 RiskCase 及会员/经销商连线'}
-                </span>
+                <span>{linkStatus.riskFullyWired ? '已连线 · 立案追缴 →' : '待连线'}</span>
               </div>
 
               <div
@@ -353,8 +349,8 @@ export function JinshiyuanExamOverview({
                 data-wired={String(linkStatus.riskFullyWired)}
               >
                 <span className="v3-mini-pill">风控处置工单</span>
-                <strong>工单 RSK_001</strong>
-                <span className="v3-muted-text">高风险 · 扣回 1,200 积分</span>
+                <strong>待研判风控处置工单</strong>
+                <span className="v3-muted-text">关联涉事会员、经销商与扣回积分</span>
               </div>
             </div>
           </div>

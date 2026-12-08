@@ -58,7 +58,7 @@ const SUPPORTED_SHACL_PREDICATES = new Set([
 function parseStrictFiniteNumber(raw: string): number | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
-  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
     return null
   }
   const num = Number(trimmed)
@@ -78,7 +78,7 @@ function isValidXsdDateTime(raw: string): boolean {
   const hour = Number(m[4])
   const minute = Number(m[5])
   const second = Number(m[6])
-  if (month < 1 || month > 12 || day < 1) return false
+  if (year === 0 || month < 1 || month > 12 || day < 1) return false
   const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
   const maxDays = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]!
   if (day > maxDays) return false
@@ -185,6 +185,26 @@ export function isSafeShaclRegex(pattern: string): boolean {
     return true
   } catch {
     return false
+  }
+}
+
+const REGEX_CACHE = new Map<string, RegExp | null>()
+
+function getSafeCompiledRegex(pattern: string): RegExp | null {
+  if (REGEX_CACHE.has(pattern)) {
+    return REGEX_CACHE.get(pattern) ?? null
+  }
+  if (!isSafeShaclRegex(pattern)) {
+    if (REGEX_CACHE.size < 512) REGEX_CACHE.set(pattern, null)
+    return null
+  }
+  try {
+    const re = new RegExp(pattern)
+    if (REGEX_CACHE.size < 512) REGEX_CACHE.set(pattern, re)
+    return re
+  } catch {
+    if (REGEX_CACHE.size < 512) REGEX_CACHE.set(pattern, null)
+    return null
   }
 }
 
@@ -1202,7 +1222,7 @@ export function runCwaShaclValidation(
               const validFormat =
                 c.datatype === 'integer'
                   ? /^[+-]?\d+$/.test(trimmed)
-                  : /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(trimmed)
+                  : /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)
               const num = parseStrictFiniteNumber(trimmed)
               if (!validFormat || num === null) {
                 datatypeFailed = true
@@ -1303,7 +1323,8 @@ export function runCwaShaclValidation(
             }
 
             if (c.pattern) {
-              if (!isSafeShaclRegex(c.pattern) || val.length > MAX_REGEX_INPUT_LENGTH) {
+              const compiled = getSafeCompiledRegex(c.pattern)
+              if (!compiled || val.length > MAX_REGEX_INPUT_LENGTH) {
                 violations.push({
                   id: `${shape.id}:${focusIri}:${c.pathLocal}:pattern`,
                   focusNodeIri: focusIri,
@@ -1315,20 +1336,17 @@ export function runCwaShaclValidation(
                   message: `${c.message}（正则不安全、语法无效或输入超限）`,
                   sourceRowRef: itemRowRef,
                 })
-              } else {
-                const re = new RegExp(c.pattern)
-                if (!re.test(val)) {
-                  violations.push({
-                    id: `${shape.id}:${focusIri}:${c.pathLocal}:pattern`,
-                    focusNodeIri: focusIri,
-                    focusClassLocal: shape.targetClassLocal,
-                    pathLocal: c.pathLocal,
-                    constraintKind: 'sh:pattern',
-                    actualValue: val,
-                    message: c.message,
-                    sourceRowRef: itemRowRef,
-                  })
-                }
+              } else if (!compiled.test(val)) {
+                violations.push({
+                  id: `${shape.id}:${focusIri}:${c.pathLocal}:pattern`,
+                  focusNodeIri: focusIri,
+                  focusClassLocal: shape.targetClassLocal,
+                  pathLocal: c.pathLocal,
+                  constraintKind: 'sh:pattern',
+                  actualValue: val,
+                  message: c.message,
+                  sourceRowRef: itemRowRef,
+                })
               }
             }
           }

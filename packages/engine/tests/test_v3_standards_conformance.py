@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 
 from pyshacl import validate
@@ -22,16 +23,56 @@ def _extract_shacl_focus_paths(results_graph: Graph) -> set[tuple[str, str]]:
 
 
 def _dump_v3_artifacts() -> dict:
-    script = """
+    tsc_bin = ROOT / "node_modules" / ".bin" / "tsc"
+    ts_sources = [
+        str(ROOT / "apps/desktop/src/renderer/src/v3/kernel/types.ts"),
+        str(ROOT / "apps/desktop/src/renderer/src/v3/kernel/rdf-turtle.ts"),
+        str(ROOT / "apps/desktop/src/renderer/src/v3/kernel/table-hydrator.ts"),
+        str(ROOT / "apps/desktop/src/renderer/src/v3/kernel/reasoner-and-shacl.ts"),
+        str(ROOT / "apps/desktop/src/renderer/src/v3/kernel/sparql-engine.ts"),
+        str(ROOT / "apps/desktop/src/renderer/src/v3/kernel/action-and-harness.ts"),
+        str(ROOT / "apps/desktop/src/renderer/src/v3/curricula/tea-bootcamp.ts"),
+        str(ROOT / "apps/desktop/src/renderer/src/v3/curricula/jinshiyuan-exam.ts"),
+    ]
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        subprocess.run(
+            [
+                str(tsc_bin),
+                "--outDir",
+                tmpdir,
+                "--module",
+                "commonjs",
+                "--moduleResolution",
+                "node",
+                "--target",
+                "es2022",
+                "--strict",
+                "--skipLibCheck",
+                "--esModuleInterop",
+                *ts_sources,
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+        v3_compiled = Path(tmpdir)
+        # tsc preserves path relative to common root (apps/desktop/src/renderer/src/v3 or v3/)
+        candidates = list(v3_compiled.rglob("rdf-turtle.js"))
+        assert candidates, f"Compiled rdf-turtle.js not found under {tmpdir}"
+        compiled_v3_dir = candidates[0].parent.parent
+
+        script = f"""
 const path = require('path');
-const { createJiti } = require(path.join(process.cwd(), 'node_modules', 'jiti'));
-const jiti = createJiti(path.join(process.cwd(), 'package.json'));
-const rdf = jiti('./apps/desktop/src/renderer/src/v3/kernel/rdf-turtle.ts');
-const hyd = jiti('./apps/desktop/src/renderer/src/v3/kernel/table-hydrator.ts');
-const rs = jiti('./apps/desktop/src/renderer/src/v3/kernel/reasoner-and-shacl.ts');
-const sp = jiti('./apps/desktop/src/renderer/src/v3/kernel/sparql-engine.ts');
-const tea = jiti('./apps/desktop/src/renderer/src/v3/curricula/tea-bootcamp.ts');
-const jsy = jiti('./apps/desktop/src/renderer/src/v3/curricula/jinshiyuan-exam.ts');
+const v3Dir = {json.dumps(str(compiled_v3_dir))};
+const rdf = require(path.join(v3Dir, 'kernel', 'rdf-turtle.js'));
+const hyd = require(path.join(v3Dir, 'kernel', 'table-hydrator.js'));
+const rs = require(path.join(v3Dir, 'kernel', 'reasoner-and-shacl.js'));
+const sp = require(path.join(v3Dir, 'kernel', 'sparql-engine.js'));
+const tea = require(path.join(v3Dir, 'curricula', 'tea-bootcamp.js'));
+const jsy = require(path.join(v3Dir, 'curricula', 'jinshiyuan-exam.js'));
 
 const teaCleanHyd = hyd.hydrateTablesToGraph(
   tea.TEA_TABLES_CLEAN,
@@ -54,13 +95,13 @@ const teaStressReason = rs.runOwaReasoner(
   tea.TEA_DERIVATION_RULES,
 );
 
-const teaPrefixMap = {
+const teaPrefixMap = {{
   [tea.TEA_REFERENCE_BLUEPRINT.namespacePrefix]: tea.TEA_REFERENCE_BLUEPRINT.namespaceUri,
   rdf: rdf.RDF_NS,
   rdfs: rdf.RDFS_NS,
   owl: rdf.OWL_NS,
   xsd: rdf.XSD_NS,
-};
+}};
 
 const teaShaclTtl = rs.serializeShaclToTurtle(
   tea.TEA_SHACL_SHAPES,
@@ -82,13 +123,13 @@ const tsTeaQ0 = sp.executeReadOnlySparql(teaSparql0, teaStressReason.allTriples)
 const tsTeaQ1 = sp.executeReadOnlySparql(teaSparql1, teaStressReason.allTriples);
 const tsTeaQ2 = sp.executeReadOnlySparql(teaSparql2, teaStressReason.allTriples);
 
-const jsyPrefixMap = {
+const jsyPrefixMap = {{
   [jsy.JINSHIYUAN_INITIAL_BLUEPRINT.namespacePrefix]: jsy.JINSHIYUAN_INITIAL_BLUEPRINT.namespaceUri,
   rdf: rdf.RDF_NS,
   rdfs: rdf.RDFS_NS,
   owl: rdf.OWL_NS,
   xsd: rdf.XSD_NS,
-};
+}};
 
 const jsyHyd = hyd.hydrateTablesToGraph(
   jsy.JINSHIYUAN_TABLES,
@@ -116,113 +157,126 @@ const jsySparql1 = jsy.JINSHIYUAN_SPARQL_QUESTIONS[1].sparql;
 const tsJsyQ0 = sp.executeReadOnlySparql(jsySparql0, jsyReason.allTriples);
 const tsJsyQ1 = sp.executeReadOnlySparql(jsySparql1, jsyReason.allTriples);
 
-// Edge-case artifacts: escaping, sanitized IDs, IRI neutralization, SHACL datatypes & constraints
+// Edge-case artifacts: escaping, sanitized IDs, IRI neutralization, SHACL datatypes & "5."
 const edgeNs = 'urn:ontolearn:v3:edge#';
 const edgeClass = rdf.sanitizeLocalIdentifier('123订单');
 const edgeReserved = rdf.sanitizeLocalIdentifier('__proto__');
 const edgeCodeProp = rdf.sanitizeLocalIdentifier('code.val;1');
-const edgeBp = {
+const edgeBp = {{
   namespacePrefix: 'edge',
   namespaceUri: edgeNs,
   ontologyTitle: 'Edge "Escaped"\\n\\tOntology',
   classes: [
-    { localName: edgeClass, label: '订单\\t"引号"\\n事件', isEvent: true },
-    { localName: edgeReserved, label: '安全保留词 🚀', isEvent: false },
+    {{ localName: edgeClass, label: '订单\\t"引号"\\n事件', isEvent: true }},
+    {{ localName: edgeReserved, label: '安全保留词 🚀', isEvent: false }},
   ],
   dataProperties: [
-    { localName: edgeCodeProp, label: '编码', domainLocal: edgeClass, datatype: 'string' },
-    { localName: 'amount', label: '金额', domainLocal: edgeClass, datatype: 'decimal' },
-    { localName: 'active', label: '启用', domainLocal: edgeClass, datatype: 'boolean' },
-    { localName: 'createdAt', label: '创建时间', domainLocal: edgeClass, datatype: 'dateTime' },
+    {{ localName: edgeCodeProp, label: '编码', domainLocal: edgeClass, datatype: 'string' }},
+    {{ localName: 'amount', label: '金额', domainLocal: edgeClass, datatype: 'decimal' }},
+    {{ localName: 'dotDecimal', label: '尾点小数', domainLocal: edgeClass, datatype: 'decimal' }},
+    {{ localName: 'active', label: '启用', domainLocal: edgeClass, datatype: 'boolean' }},
+    {{ localName: 'createdAt', label: '创建时间', domainLocal: edgeClass, datatype: 'dateTime' }},
   ],
   objectProperties: [],
-};
-const iri = (value) => ({ kind: 'iri', value });
-const lit = (value, datatype) => ({ kind: 'literal', value, datatype });
+}};
+const iri = (value) => ({{ kind: 'iri', value }});
+const lit = (value, datatype) => ({{ kind: 'literal', value, datatype }});
 const edgeTriplesPass = [
-  {
-    subject: iri(`${edgeNs}${edgeClass}_001`),
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_001`),
     predicate: iri(rdf.RDF_TYPE),
-    object: iri(`${edgeNs}${edgeClass}`),
+    object: iri(`${{edgeNs}}${{edgeClass}}`),
     origin: 'mapped',
-  },
-  {
-    subject: iri(`${edgeNs}${edgeClass}_001`),
-    predicate: iri(`${edgeNs}${edgeCodeProp}`),
-    object: lit('ORD-001', `${rdf.XSD_NS}string`),
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_001`),
+    predicate: iri(`${{edgeNs}}${{edgeCodeProp}}`),
+    object: lit('ORD-001', `${{rdf.XSD_NS}}string`),
     origin: 'mapped',
-  },
-  {
-    subject: iri(`${edgeNs}${edgeClass}_001`),
-    predicate: iri(`${edgeNs}amount`),
-    object: lit('+30.5', `${rdf.XSD_NS}decimal`),
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_001`),
+    predicate: iri(`${{edgeNs}}amount`),
+    object: lit('+30.5', `${{rdf.XSD_NS}}decimal`),
     origin: 'mapped',
-  },
-  {
-    subject: iri(`${edgeNs}${edgeClass}_001`),
-    predicate: iri(`${edgeNs}active`),
-    object: lit('true', `${rdf.XSD_NS}boolean`),
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_001`),
+    predicate: iri(`${{edgeNs}}dotDecimal`),
+    object: lit('5.', `${{rdf.XSD_NS}}decimal`),
     origin: 'mapped',
-  },
-  {
-    subject: iri(`${edgeNs}${edgeClass}_001`),
-    predicate: iri(`${edgeNs}createdAt`),
-    object: lit('2026-12-08T10:30:00Z', `${rdf.XSD_NS}dateTime`),
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_001`),
+    predicate: iri(`${{edgeNs}}active`),
+    object: lit('true', `${{rdf.XSD_NS}}boolean`),
     origin: 'mapped',
-  },
-  {
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_001`),
+    predicate: iri(`${{edgeNs}}createdAt`),
+    object: lit('2026-12-08T10:30:00Z', `${{rdf.XSD_NS}}dateTime`),
+    origin: 'mapped',
+  }},
+  {{
     subject: iri('http://example.com/safe> <http://evil/x'),
     predicate: iri(rdf.RDFS_LABEL),
-    object: { kind: 'literal', value: 'line1\\nline2\\t"ok"\\\\end', lang: 'en' },
+    object: {{ kind: 'literal', value: 'line1\\nline2\\t"ok"\\\\end', lang: 'en' }},
     origin: 'mapped',
-  },
+  }},
 ];
 const edgeTriplesFail = [
-  {
-    subject: iri(`${edgeNs}${edgeClass}_002`),
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_002`),
     predicate: iri(rdf.RDF_TYPE),
-    object: iri(`${edgeNs}${edgeClass}`),
+    object: iri(`${{edgeNs}}${{edgeClass}}`),
     origin: 'mapped',
-  },
-  {
-    subject: iri(`${edgeNs}${edgeClass}_002`),
-    predicate: iri(`${edgeNs}${edgeCodeProp}`),
-    object: lit('BAD', `${rdf.XSD_NS}string`),
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_002`),
+    predicate: iri(`${{edgeNs}}${{edgeCodeProp}}`),
+    object: lit('BAD', `${{rdf.XSD_NS}}string`),
     origin: 'mapped',
-  },
-  {
-    subject: iri(`${edgeNs}${edgeClass}_002`),
-    predicate: iri(`${edgeNs}amount`),
-    object: lit('-5', `${rdf.XSD_NS}decimal`),
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_002`),
+    predicate: iri(`${{edgeNs}}amount`),
+    object: lit('-5', `${{rdf.XSD_NS}}decimal`),
     origin: 'mapped',
-  },
-  {
-    subject: iri(`${edgeNs}${edgeClass}_002`),
-    predicate: iri(`${edgeNs}active`),
-    object: lit('yes', `${rdf.XSD_NS}boolean`),
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_002`),
+    predicate: iri(`${{edgeNs}}dotDecimal`),
+    object: lit('5.', `${{rdf.XSD_NS}}decimal`),
     origin: 'mapped',
-  },
-  {
-    subject: iri(`${edgeNs}${edgeClass}_002`),
-    predicate: iri(`${edgeNs}createdAt`),
-    object: lit('2026-02-30T10:30:00Z', `${rdf.XSD_NS}dateTime`),
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_002`),
+    predicate: iri(`${{edgeNs}}active`),
+    object: lit('yes', `${{rdf.XSD_NS}}boolean`),
     origin: 'mapped',
-  },
+  }},
+  {{
+    subject: iri(`${{edgeNs}}${{edgeClass}}_002`),
+    predicate: iri(`${{edgeNs}}createdAt`),
+    object: lit('2026-02-30T10:30:00Z', `${{rdf.XSD_NS}}dateTime`),
+    origin: 'mapped',
+  }},
 ];
 const edgeShapes = [
-  {
+  {{
     id: 'EdgeOrderShape',
     targetClassLocal: edgeClass,
     label: 'EdgeOrderShape',
     constraints: [
-      {
+      {{
         id: 'e-code',
         pathLocal: edgeCodeProp,
         minCount: 1,
         pattern: '^ORD-\\\\d+$',
         message: 'code must match ORD-digits',
-      },
-      {
+      }},
+      {{
         id: 'e-amt',
         pathLocal: 'amount',
         minCount: 1,
@@ -230,42 +284,50 @@ const edgeShapes = [
         minInclusive: 0,
         maxInclusive: 100,
         message: 'amount 0..100',
-      },
-      {
+      }},
+      {{
+        id: 'e-dot',
+        pathLocal: 'dotDecimal',
+        minCount: 1,
+        datatype: 'decimal',
+        minInclusive: 5,
+        message: 'dotDecimal >= 5',
+      }},
+      {{
         id: 'e-act',
         pathLocal: 'active',
         minCount: 1,
         datatype: 'boolean',
         message: 'active boolean',
-      },
-      {
+      }},
+      {{
         id: 'e-dt',
         pathLocal: 'createdAt',
         minCount: 1,
         datatype: 'dateTime',
         message: 'createdAt dateTime',
-      },
+      }},
     ],
-  },
+  }},
 ];
-const edgePrefixMap = {
+const edgePrefixMap = {{
   edge: edgeNs,
   rdf: rdf.RDF_NS,
   rdfs: rdf.RDFS_NS,
   owl: rdf.OWL_NS,
   xsd: rdf.XSD_NS,
-};
+}};
 
 const edgeFailTsShacl = rs.runCwaShaclValidation(edgeTriplesFail, edgeShapes, edgeNs);
 
-process.stdout.write(JSON.stringify({
+process.stdout.write(JSON.stringify({{
   teaOntologyTtl: rdf.serializeBlueprintToTurtle(tea.TEA_REFERENCE_BLUEPRINT),
   teaCleanDataTtl: rdf.serializeTriplesToTurtle(teaCleanReason.allTriples, teaPrefixMap),
   teaStressDataTtl: rdf.serializeTriplesToTurtle(teaStressReason.allTriples, teaPrefixMap),
   teaShaclTtl,
   teaStressViolationPairs: teaStressTsShacl.violations.map((v) => [
     v.focusNodeIri,
-    `${tea.TEA_REFERENCE_BLUEPRINT.namespaceUri}${v.pathLocal}`,
+    `${{tea.TEA_REFERENCE_BLUEPRINT.namespaceUri}}${{v.pathLocal}}`,
   ]),
   teaSparql0,
   teaSparql1,
@@ -278,7 +340,7 @@ process.stdout.write(JSON.stringify({
   jsyShaclTtl,
   jsyViolationPairs: jsyTsShacl.violations.map((v) => [
     v.focusNodeIri,
-    `${jsy.JINSHIYUAN_INITIAL_BLUEPRINT.namespaceUri}${v.pathLocal}`,
+    `${{jsy.JINSHIYUAN_INITIAL_BLUEPRINT.namespaceUri}}${{v.pathLocal}}`,
   ]),
   jsySparql0,
   jsySparql1,
@@ -292,21 +354,21 @@ process.stdout.write(JSON.stringify({
   tsEdgeFailConforms: edgeFailTsShacl.conforms,
   tsEdgeFailPairs: edgeFailTsShacl.violations.map((v) => [
     v.focusNodeIri,
-    `${edgeNs}${v.pathLocal}`,
+    `${{edgeNs}}${{v.pathLocal}}`,
   ]),
   edgeNs,
   edgeClass,
   edgeCodeProp,
-}));
+}}));
 """
-    proc = subprocess.run(
-        ["node", "-e", script],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return json.loads(proc.stdout)
+        proc = subprocess.run(
+            ["node", "-e", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(proc.stdout)
 
 
 def test_v3_generated_turtle_and_shacl_conform_to_rdflib_and_pyshacl():
@@ -372,9 +434,9 @@ def test_v3_edge_case_escaping_sanitization_and_shacl_parity():
     edge_fail = Graph().parse(data=artifacts["edgeFailDataTtl"], format="turtle")
     edge_shacl = Graph().parse(data=artifacts["edgeShaclTtl"], format="turtle")
 
-    assert len(edge_ont) >= 10
-    assert len(edge_pass) == 6
-    assert len(edge_fail) == 5
+    assert len(edge_ont) >= 12
+    assert len(edge_pass) == 7
+    assert len(edge_fail) == 6
 
     conforms_pass, _, report_pass = validate(
         edge_pass,

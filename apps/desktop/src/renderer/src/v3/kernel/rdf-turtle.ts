@@ -133,11 +133,33 @@ function sanitizePrefixName(raw: string, fallback = 'biz'): string {
   return trimmed
 }
 
-export function escapeTurtleString(value: string): string {
+export function replaceLoneSurrogates(input: string): string {
   let out = ''
-  for (let i = 0; i < value.length; i += 1) {
-    const ch = value[i]!
-    const code = value.charCodeAt(i)
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < input.length ? input.charCodeAt(i + 1) : 0
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out += input[i]! + input[i + 1]!
+        i += 1
+      } else {
+        out += '\uFFFD'
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      out += '\uFFFD'
+    } else {
+      out += input[i]!
+    }
+  }
+  return out
+}
+
+export function escapeTurtleString(value: string): string {
+  const safeValue = replaceLoneSurrogates(value)
+  let out = ''
+  for (let i = 0; i < safeValue.length; i += 1) {
+    const ch = safeValue[i]!
+    const code = safeValue.charCodeAt(i)
     if (ch === '\\') out += '\\\\'
     else if (ch === '"') out += '\\"'
     else if (ch === '\n') out += '\\n'

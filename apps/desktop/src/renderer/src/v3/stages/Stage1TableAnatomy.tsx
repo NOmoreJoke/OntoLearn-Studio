@@ -111,6 +111,10 @@ export function Stage1TableAnatomy({
   const [linkLabelInput, setLinkLabelInput] = useState('')
   const [linkTransitive, setLinkTransitive] = useState(false)
   const [linkSymmetric, setLinkSymmetric] = useState(false)
+  const [mobileRoleSelection, setMobileRoleSelection] = useState<{
+    column: string
+    role: 'pk' | 'prop' | 'link'
+  } | null>(null)
 
   const generatedTurtle = useMemo(() => serializeBlueprintToTurtle(blueprint), [blueprint])
   const [turtleDraft, setTurtleDraft] = useState<string | null>(null)
@@ -405,6 +409,33 @@ export function Stage1TableAnatomy({
     ? extractChineseColLabel(currentColMeta.label, currentColMeta.key)
     : currentColumn
   const currentRoleInfo = getColumnRoleInfo(currentColumn)
+  const effectiveMobileRole: 'pk' | 'prop' | 'link' =
+    mobileRoleSelection?.column === currentColumn
+      ? mobileRoleSelection.role
+      : currentRoleInfo.role === 'pk' ||
+          currentRoleInfo.role === 'prop' ||
+          currentRoleInfo.role === 'link'
+        ? currentRoleInfo.role
+        : 'pk'
+  const mobileRoleBadgeText =
+    effectiveMobileRole === 'pk'
+      ? '唯一身份证'
+      : effectiveMobileRole === 'prop'
+        ? '自身特征'
+        : `连向${classLabelMap.get(effectiveLinkTargetClass) ?? effectiveLinkTargetClass}的线`
+
+  const handleMobileConfirmAndNext = (): void => {
+    if (activeMapping && currentColumn && currentRoleInfo.role !== effectiveMobileRole) {
+      if (effectiveMobileRole === 'pk') {
+        handleSetPrimaryKey()
+      } else if (effectiveMobileRole === 'prop') {
+        handleMarkAsDatatypeProperty()
+      } else {
+        handleUpgradeToObjectLink()
+      }
+    }
+    onNextStage()
+  }
 
   const splitBadgeSummary =
     tableMappings.length > 1
@@ -745,13 +776,16 @@ export function Stage1TableAnatomy({
                           <button
                             type="button"
                             className={`v3-role-choice-card ${
-                              currentRoleInfo.role === 'pk' ? 'is-selected' : ''
+                              effectiveMobileRole === 'pk' ? 'is-selected' : ''
                             }`}
                             disabled={!activeMapping}
-                            onClick={handleSetPrimaryKey}
+                            onClick={() => {
+                              setMobileRoleSelection({ column: currentColumn, role: 'pk' })
+                              handleSetPrimaryKey()
+                            }}
                           >
                             <strong>
-                              1. 唯一身份证{currentRoleInfo.role === 'pk' ? '（已选）' : ''}
+                              1. 唯一身份证{effectiveMobileRole === 'pk' ? '（已选）' : ''}
                             </strong>
                             <span className="v3-small-copy">
                               每张卡片独一无二的编号，用来认准是谁、绝不重名混账。
@@ -761,13 +795,16 @@ export function Stage1TableAnatomy({
                           <button
                             type="button"
                             className={`v3-role-choice-card ${
-                              currentRoleInfo.role === 'prop' ? 'is-selected' : ''
+                              effectiveMobileRole === 'prop' ? 'is-selected' : ''
                             }`}
                             disabled={!activeMapping}
-                            onClick={handleMarkAsDatatypeProperty}
+                            onClick={() => {
+                              setMobileRoleSelection({ column: currentColumn, role: 'prop' })
+                              handleMarkAsDatatypeProperty()
+                            }}
                           >
                             <strong>
-                              2. 自身特征{currentRoleInfo.role === 'prop' ? '（已选）' : ''}
+                              2. 自身特征{effectiveMobileRole === 'prop' ? '（已选）' : ''}
                             </strong>
                             <span className="v3-small-copy">
                               描述事物自身的名称、地区或金额等普通栏位。
@@ -776,12 +813,12 @@ export function Stage1TableAnatomy({
 
                           <div
                             className={`v3-role-choice-card ${
-                              currentRoleInfo.role === 'link' ? 'is-selected' : ''
+                              effectiveMobileRole === 'link' ? 'is-selected' : ''
                             }`}
                           >
                             <strong>
                               3. 连向另一件事物的线
-                              {currentRoleInfo.role === 'link' ? '（已选）' : ''}
+                              {effectiveMobileRole === 'link' ? '（已选）' : ''}
                             </strong>
                             <span className="v3-small-copy">
                               顺着这一列编号，去关联另一张表里的对象卡片。
@@ -790,7 +827,10 @@ export function Stage1TableAnatomy({
                               <select
                                 className="v3-select"
                                 value={effectiveLinkTargetClass}
-                                onChange={(e) => setLinkTargetClassLocal(e.target.value)}
+                                onChange={(e) => {
+                                  setLinkTargetClassLocal(e.target.value)
+                                  setMobileRoleSelection({ column: currentColumn, role: 'link' })
+                                }}
                               >
                                 {blueprint.classes.map((cls) => (
                                   <option key={cls.localName} value={cls.localName}>
@@ -802,7 +842,10 @@ export function Stage1TableAnatomy({
                                 type="button"
                                 className="v3-btn-secondary"
                                 disabled={!activeMapping}
-                                onClick={handleUpgradeToObjectLink}
+                                onClick={() => {
+                                  setMobileRoleSelection({ column: currentColumn, role: 'link' })
+                                  handleUpgradeToObjectLink()
+                                }}
                               >
                                 确认连线
                               </button>
@@ -814,9 +857,9 @@ export function Stage1TableAnatomy({
                           type="button"
                           className="v3-btn-primary v3-mobile-cta-btn"
                           data-testid="stage1-mobile-next-btn"
-                          onClick={onNextStage}
+                          onClick={handleMobileConfirmAndNext}
                         >
-                          <span>标记为{currentRoleInfo.badgeText}，进入第 2 步</span>
+                          <span>标记为{mobileRoleBadgeText}，进入第 2 步</span>
                           <V3Icon name="arrow-right" size={14} />
                         </button>
                       </div>
@@ -1075,12 +1118,10 @@ export function Stage1TableAnatomy({
                       assertedTriples={hydration.triples}
                       inferredTriples={[]}
                       modeDefault="chain"
-                      diagramKind={
-                        isJsyTrack ? 'jinshiyuan-chain' : isTeaTrack ? 'tea-chain' : 'custom-chain'
-                      }
+                      diagramKind={isTeaTrack ? 'tea-chain' : 'custom-chain'}
                       title={
                         isJsyTrack
-                          ? '全链路溯源预览：经销商 → 单瓶码 → 扫码 → 终端与风控工单'
+                          ? '实时拆解连线预览：按当前表格映射生成的卡片与连线结构'
                           : isTeaTrack
                             ? '关系连线预览：投诉、订单、门店、店长已穿成一条完整链条'
                             : '关系连线预览：当前表格拆解出的卡片与连线结构'

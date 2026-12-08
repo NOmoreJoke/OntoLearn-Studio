@@ -6,12 +6,14 @@ import {
 } from '../curricula/purple-book-reference'
 import type { RubricCheckItem } from '../kernel/types'
 import { V3Icon } from './V3Icon'
+import type { StudioTrackId } from './V3TopBar'
 
 interface V3ReferenceRailProps {
   open: boolean
   onClose: () => void
   rubricChecks: readonly RubricCheckItem[]
   trackTitle: string
+  track?: StudioTrackId
 }
 
 type ExtendedGlossaryItem = CrossParadigmTerm & {
@@ -24,9 +26,11 @@ export function V3ReferenceRail({
   onClose,
   rubricChecks,
   trackTitle,
+  track = 'tea-bootcamp',
 }: V3ReferenceRailProps): JSX.Element {
   const [tab, setTab] = useState<'glossary' | 'quadrants' | 'rubric'>('glossary')
   const [query, setQuery] = useState('')
+  const showTeaExamples = track === 'tea-bootcamp'
 
   const filteredGlossary = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -43,10 +47,10 @@ export function V3ReferenceRail({
         item.palantir.toLowerCase().includes(q) ||
         item.agent.toLowerCase().includes(q) ||
         (item.industryTag?.toLowerCase().includes(q) ?? false) ||
-        (item.teaExample?.toLowerCase().includes(q) ?? false)
+        (showTeaExamples && (item.teaExample?.toLowerCase().includes(q) ?? false))
       )
     })
-  }, [query])
+  }, [query, showTeaExamples])
 
   return (
     <>
@@ -144,7 +148,7 @@ export function V3ReferenceRail({
                         <span className="v3-mini-pill">{item.industryTag ?? item.palantir}</span>
                       </div>
                       <p className="v3-small-copy">{item.plain}</p>
-                      {item.teaExample ? (
+                      {showTeaExamples && item.teaExample ? (
                         <p className="v3-glossary-example">{item.teaExample}</p>
                       ) : (
                         <div className="v3-glossary-meta">
@@ -217,7 +221,7 @@ export function V3ReferenceRail({
         <div className="v3-glossary-mobile-footer">
           <button
             type="button"
-            className="v3-btn-primary v3-glossary-done-btn"
+            className="v3-btn-secondary v3-glossary-done-btn"
             data-testid="v3-glossary-mobile-done-btn"
             onClick={onClose}
           >

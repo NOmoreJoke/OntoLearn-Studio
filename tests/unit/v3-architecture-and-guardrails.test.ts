@@ -133,6 +133,14 @@ describe('V3 guardrails and curriculum rubrics', () => {
     expect(hookLeak.status).toBe(1)
     expect(hookLeak.stderr).toContain('no-v3-jargon-leak')
 
+    const titleAttrLeak = runNodeScript(
+      'scripts/check-v3-guardrails.mjs',
+      ['--stdin', 'stages/AttrLeak.tsx'],
+      'export const A = () => <button title="Stage 1">确定</button>',
+    )
+    expect(titleAttrLeak.status).toBe(1)
+    expect(titleAttrLeak.stderr).toContain('no-v3-jargon-leak')
+
     const allowedCommentEnumAndWords = runNodeScript(
       'scripts/check-v3-guardrails.mjs',
       ['--stdin', 'stages/CleanStage.tsx'],
@@ -239,12 +247,26 @@ describe('V3 guardrails and curriculum rubrics', () => {
     })
     expect(nicknameReport.allPassed).toBe(false)
 
+    // Reference mappings WITHOUT stage2/query/harness verification flags MUST NOT pass (cheat-proof)
+    const unverifiedRefReport = evaluateJinshiyuanRubric({
+      blueprint: JINSHIYUAN_INITIAL_BLUEPRINT,
+      mappings: JINSHIYUAN_REFERENCE_MAPPINGS,
+      shaclShapes: JINSHIYUAN_SHACL_SHAPES,
+      derivationRules: JINSHIYUAN_DERIVATION_RULES,
+      harnessSpec: JINSHIYUAN_HARNESS_SPEC,
+    })
+    expect(unverifiedRefReport.allPassed).toBe(false)
+    expect(unverifiedRefReport.passedCount).toBe(1)
+
     const refReport = evaluateJinshiyuanRubric({
       blueprint: JINSHIYUAN_INITIAL_BLUEPRINT,
       mappings: JINSHIYUAN_REFERENCE_MAPPINGS,
       shaclShapes: JINSHIYUAN_SHACL_SHAPES,
       derivationRules: JINSHIYUAN_DERIVATION_RULES,
       harnessSpec: JINSHIYUAN_HARNESS_SPEC,
+      stage2Verified: true,
+      queryVerified: true,
+      harnessVerified: true,
     })
     expect(refReport.allPassed).toBe(true)
     expect(refReport.passedCount).toBe(4)

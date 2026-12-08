@@ -52,9 +52,9 @@ import type {
 
 const identArb = fc.stringMatching(/^[A-Za-z][A-Za-z0-9]{2,10}$/)
 const trickyCellArb = fc
-  .string({ minLength: 1, maxLength: 16 })
-  .map((s) => s.replaceAll('\r', '').trim())
-  .filter((s) => s.length > 0 && !s.includes('\0'))
+  .string({ unit: 'grapheme', minLength: 1, maxLength: 16 })
+  .map((s) => s.replaceAll('\r', '').replaceAll('\0', '').trim())
+  .filter((s) => s.length > 0)
 
 describe('V3 semantic kernel property-based invariants (fast-check)', () => {
   it('preserves CSV table columns and rows (including quotes, commas, newlines, CJK) across serialize -> parse round-trip', () => {
@@ -310,6 +310,7 @@ describe('V3 semantic kernel property-based invariants (fast-check)', () => {
           'COPY',
           'WITH',
           'MODIFY',
+          'SERVICE',
         ),
         (keyword) => {
           const res = executeReadOnlySparql(
@@ -322,7 +323,7 @@ describe('V3 semantic kernel property-based invariants (fast-check)', () => {
           }
         },
       ),
-      { numRuns: 15 },
+      { numRuns: 100 },
     )
   })
 })
@@ -417,6 +418,7 @@ describe('V3 semantic kernel extreme edge cases', () => {
     expect(escaped).toContain('\\t')
     expect(escaped).toContain('\\\\nLiteral')
     expect(unescapeTurtleString(escaped)).toBe(original)
+    expect(escapeTurtleString('bad\uD83Dsurrogate')).toBe('bad\uFFFDsurrogate')
 
     expect(sanitizeLocalIdentifier('123Order')).toMatch(/^C_123Order/)
     expect(sanitizeLocalIdentifier('门店')).not.toBe(sanitizeLocalIdentifier('订单'))
@@ -533,6 +535,26 @@ describe('V3 semantic kernel extreme edge cases', () => {
         columns: [{ key: 'pk', label: 'pk' }],
         rows: [{ pk: 'DUP_1' }, { pk: 'DUP_1' }],
       },
+      {
+        id: 'cross_table_a',
+        title: 'cross_table_a',
+        subtitle: '',
+        columns: [
+          { key: 'pk', label: 'pk' },
+          { key: 'label', label: 'label' },
+        ],
+        rows: [{ pk: 'X1', label: 'A' }],
+      },
+      {
+        id: 'cross_table_b',
+        title: 'cross_table_b',
+        subtitle: '',
+        columns: [
+          { key: 'pk', label: 'pk' },
+          { key: 'label', label: 'label' },
+        ],
+        rows: [{ pk: 'X1', label: 'B' }],
+      },
     ]
 
     const mappings: TableObjectMapping[] = [
@@ -585,6 +607,24 @@ describe('V3 semantic kernel extreme edge cases', () => {
         propertyBindings: [],
         linkBindings: [],
       },
+      {
+        id: 'm-cross-a',
+        sourceTableId: 'cross_table_a',
+        targetClassLocal: 'Dup',
+        primaryKeyColumn: 'pk',
+        uriTemplate: 'biz:Dup_{pk}',
+        propertyBindings: [],
+        linkBindings: [],
+      },
+      {
+        id: 'm-cross-b',
+        sourceTableId: 'cross_table_b',
+        targetClassLocal: 'Dup',
+        primaryKeyColumn: 'pk',
+        uriTemplate: 'biz:Dup_{pk}',
+        propertyBindings: [],
+        linkBindings: [],
+      },
     ]
 
     const hyd = hydrateTablesToGraph(tables, bp, mappings)
@@ -593,13 +633,14 @@ describe('V3 semantic kernel extreme edge cases', () => {
     expect(hyd.missingKeyRows).toEqual([
       { tableId: 'stores_staff', rowIndex: 4, pkColumn: 'store_id' },
     ])
-    // Must detect collision on unbound_city (empty vs non-empty) AND identical duplicate rows on DUP_1!
+    // Must detect collision on unbound_city, identical duplicate rows on DUP_1, AND cross-table Dup_X1!
     expect(
       hyd.identityCollisions.some(
         (c) => c.tableId === 'stores_staff' && c.conflictingField === 'unbound_city',
       ),
     ).toBe(true)
     expect(hyd.identityCollisions.some((c) => c.tableId === 'identical_dups')).toBe(true)
+    expect(hyd.identityCollisions.some((c) => c.pkValue === 'X1')).toBe(true)
     expect(hyd.schemaDriftIssues).toEqual([
       {
         mappingId: 'm-store',
@@ -899,6 +940,44 @@ describe('V3 semantic kernel extreme edge cases', () => {
     expect(cappedOut.truncated).toBe(true)
     expect(cappedOut.truncationReason).toBeTruthy()
 
+    // Trailing dot decimal "5." is valid XSD decimal while year 0000 is invalid XSD dateTime
+    const edgeNumDateRes = runCwaShaclValidation(
+      [
+        {
+          subject: { kind: 'iri', value: `${ns}O_dot` },
+          predicate: { kind: 'iri', value: RDF_TYPE },
+          object: { kind: 'iri', value: `${ns}Order` },
+          origin: 'mapped',
+        },
+        {
+          subject: { kind: 'iri', value: `${ns}O_dot` },
+          predicate: { kind: 'iri', value: `${ns}amount` },
+          object: { kind: 'literal', value: '5.' },
+          origin: 'mapped',
+        },
+        {
+          subject: { kind: 'iri', value: `${ns}O_dot` },
+          predicate: { kind: 'iri', value: `${ns}createdAt` },
+          object: { kind: 'literal', value: '0000-01-01T00:00:00Z' },
+          origin: 'mapped',
+        },
+      ],
+      [
+        {
+          id: 'DotShape',
+          targetClassLocal: 'Order',
+          label: 'DotShape',
+          constraints: [
+            { id: 'd1', pathLocal: 'amount', datatype: 'decimal', minInclusive: 5, message: 'ok' },
+            { id: 'd2', pathLocal: 'createdAt', datatype: 'dateTime', message: 'bad year 0' },
+          ],
+        },
+      ],
+      ns,
+    )
+    expect(edgeNumDateRes.violations.some((v) => v.pathLocal === 'amount')).toBe(false)
+    expect(edgeNumDateRes.violations.some((v) => v.pathLocal === 'createdAt')).toBe(true)
+
     expect(isSafeShaclRegex('(a+)+$')).toBe(false)
     expect(isSafeShaclRegex('^[A-Z]{2,3}-\\d+$')).toBe(true)
   })
@@ -990,6 +1069,11 @@ describe('V3 semantic kernel extreme edge cases', () => {
       denseTriples,
     )
     expect(hostileRes.ok).toBe(false)
+
+    // Oversized query cap (> MAX_SPARQL_QUERY_CHARS)
+    const oversizedQuery = `SELECT ?s WHERE { ?s ?p "${'x'.repeat(33_000)}" }`
+    const oversizedRes = executeReadOnlySparql(oversizedQuery, triples)
+    expect(oversizedRes.ok).toBe(false)
   })
 
   it('action-and-harness blocks multi-skillCall bypasses, prototype paths, NaN/null bypasses, SOP reordering, empty params, null proposals, and ensures Scenario idempotency', () => {
@@ -1077,6 +1161,35 @@ describe('V3 semantic kernel extreme edge cases', () => {
         },
       }).verdict,
     ).toBe('ESCALATE')
+
+    // Empty skillCalls: [] MUST fail-closed for MUST_NOT rules referencing proposal.firstSkillInput.*
+    const emptySkillCallsTrace = evaluateProposalWithHarness(cleanSpec, {
+      ...baseProposal,
+      proposal: {
+        ...baseProposal.proposal,
+        skillCalls: [],
+      },
+    })
+    expect(emptySkillCallsTrace.verdict).toBe('BLOCK')
+    expect(emptySkillCallsTrace.layers.find((l) => l.layer === 'Rule')?.status).toBe('BLOCK')
+
+    // Missing optional field under MUST_NOT op:'ne' fails closed
+    const mustNotNeSpec: AgentHarnessSpec = {
+      ...cleanSpec,
+      rules: [
+        {
+          id: 'R-MUST-NOT-NE',
+          type: 'MUST_NOT',
+          description: 'missing optional note != SAFE',
+          fieldPath: 'context.optionalNote',
+          op: 'ne',
+          value: 'SAFE',
+          action: 'BLOCK',
+          message: 'missing optional note blocked',
+        },
+      ],
+    }
+    expect(evaluateProposalWithHarness(mustNotNeSpec, baseProposal).verdict).toBe('BLOCK')
 
     // Multi-skillCall bypass attempt: benign read_ticket FIRST, oversized commit_ticket SECOND -> MUST BLOCK!
     const multiCallBypass = evaluateProposalWithHarness(cleanSpec, {

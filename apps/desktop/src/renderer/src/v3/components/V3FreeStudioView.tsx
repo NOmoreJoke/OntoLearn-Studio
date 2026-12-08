@@ -23,15 +23,15 @@ const ARTIFACT_COPY: Record<ExportArtifactItem['id'], { roleTag: string; desc: s
   },
   shacl: {
     roleTag: '入库体检红线清单',
-    desc: '把实付金额不能为负、门店不能漏填、店长必须存在等拦截条件保存为可运行门禁。',
+    desc: '把必填项、数值范围与关联对象检查保存为可运行门禁。',
   },
   sparql: {
     roleTag: '顺藤摸瓜查数模板',
-    desc: '沉淀好日常高频的跨表追查问题，点击一次就能沿着连线直达最终责任店长。',
+    desc: '沿着对象连线跨表追溯关联记录，点击一次即可查清关联来龙去脉。',
   },
   osdk: {
     roleTag: '受控业务动作说明书',
-    desc: '写清发安抚券动作的前置条件、30 元人工审批线以及更新台账状态的写回规则。',
+    desc: '写清触发前提、人工审批阈值与状态回写规则。',
   },
   harness: {
     roleTag: 'AI 四道安检门配置',

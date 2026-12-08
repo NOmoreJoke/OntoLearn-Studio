@@ -78,16 +78,7 @@ const INTERNAL_CODE_ENUMS = new Set([
   'MUST_NOT',
 ])
 
-const IGNORED_JSX_ATTRS = new Set([
-  'className',
-  'key',
-  'id',
-  'role',
-  'htmlFor',
-  'type',
-  'name',
-  'aria-hidden',
-])
+const IGNORED_JSX_ATTRS = new Set(['className'])
 
 const ENUM_PROP_NAMES = new Set(['type', 'status', 'code', 'op', 'action'])
 
@@ -124,6 +115,11 @@ function isInternalEnumLiteralUsage(node) {
 function extractUiCopySegments(source, fileName = 'virtual.tsx') {
   const kind = fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind)
+  if (sf.parseDiagnostics && sf.parseDiagnostics.length > 0) {
+    throw new Error(
+      `TSX/TS 语法解析失败 (${fileName}): ${ts.flattenDiagnosticMessageText(sf.parseDiagnostics[0].messageText, ' ')}`,
+    )
+  }
   const segments = []
 
   const visit = (node) => {

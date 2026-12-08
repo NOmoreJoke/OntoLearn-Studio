@@ -118,9 +118,6 @@ export function OntologyGraphCanvas({
     }
     const hasGuardSignals =
       violations.length > 0 || violatedEntityIris.length > 0 || inferredTriples.length > 0
-    if (blueprint.namespacePrefix === 'jsy') {
-      return 'jinshiyuan-chain'
-    }
     if (blueprint.namespacePrefix === 'tea') {
       return hasGuardSignals ? 'tea-guard' : 'tea-chain'
     }
@@ -167,49 +164,6 @@ export function OntologyGraphCanvas({
     ]
   }, [blueprint.objectProperties])
 
-  const jinshiyuanChainNodes = useMemo<ChainNodeItem[]>(() => {
-    const hasProp = (name: string) => blueprint.objectProperties.some((p) => p.localName === name)
-    const hasMappingLink = (propName: string) =>
-      assertedTriples.some((t) => t.predicate.value.endsWith(`#${propName}`))
-    const scansConnected = hasProp('scansBottle') && hasMappingLink('scansBottle')
-    const dealerConnected = hasProp('scanAtDealer') && hasMappingLink('scanAtDealer')
-    const caseConnected =
-      hasProp('caseForDealer') &&
-      hasProp('caseForMember') &&
-      hasMappingLink('caseForDealer') &&
-      hasMappingLink('caseForMember')
-    return [
-      {
-        id: 'dlr-nj-001',
-        title: '经销商 DLR_NJ_001',
-        subtitle: '南京缘聚商贸 · 授权南京市',
-        edgeToNext: { label: '发货单瓶', connected: hasProp('bottleAtDealer') },
-      },
-      {
-        id: 'btl-001',
-        title: '单瓶码 BTL_2026_001',
-        subtitle: '入库终端 TERM_00001',
-        edgeToNext: { label: scansConnected ? '所扫瓶码' : '待连瓶码', connected: scansConnected },
-      },
-      {
-        id: 'scn-001',
-        title: '开瓶扫码 SCN_001',
-        subtitle: '苏州异地未报备 · DEV_BLACK_000',
-        tone: 'danger',
-        edgeToNext: {
-          label: dealerConnected ? '溯源经销商' : '待连经销商',
-          connected: dealerConnected,
-        },
-      },
-      {
-        id: 'rsk-001',
-        title: '风控工单 RSK_001',
-        subtitle: caseConnected ? '已关联会员与经销商 · 扣回 1200' : '待完成风控工单映射',
-        tone: caseConnected ? 'purple' : 'muted',
-      },
-    ]
-  }, [assertedTriples, blueprint.objectProperties])
-
   const customChainNodes = useMemo<ChainNodeItem[]>(() => {
     const classMap = new Map(blueprint.classes.map((c) => [c.localName, c]))
     const instanceCountByClass = new Map<string, number>()
@@ -223,7 +177,7 @@ export function OntologyGraphCanvas({
     if (blueprint.objectProperties.length > 0) {
       const items: ChainNodeItem[] = []
       const seenClasses = new Set<string>()
-      for (const prop of blueprint.objectProperties.slice(0, 3)) {
+      for (const prop of blueprint.objectProperties.slice(0, 4)) {
         const fromCls = classMap.get(prop.domainLocal)
         const toCls = classMap.get(prop.rangeLocal)
         const hasAssertedLink = assertedTriples.some(
@@ -238,6 +192,7 @@ export function OntologyGraphCanvas({
             id: `cls-${prop.domainLocal}`,
             title: fromCls?.label ?? prop.domainLocal,
             subtitle: `${prop.domainLocal} · ${count} 条卡片记录`,
+            tone: count > 0 ? 'default' : 'muted',
             edgeToNext: { label: prop.label, connected: hasAssertedLink },
           })
         } else if (items.length > 0 && !items[items.length - 1]!.edgeToNext) {
@@ -477,12 +432,7 @@ export function OntologyGraphCanvas({
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId) ?? null
   const isGuardMode = resolvedDiagramKind === 'tea-guard' || resolvedDiagramKind === 'custom-guard'
-  const activeChainNodes =
-    resolvedDiagramKind === 'jinshiyuan-chain'
-      ? jinshiyuanChainNodes
-      : resolvedDiagramKind === 'custom-chain'
-        ? customChainNodes
-        : teaChainNodes
+  const activeChainNodes = resolvedDiagramKind === 'tea-chain' ? teaChainNodes : customChainNodes
 
   return (
     <section className="v3-graph-card" data-testid="v3-graph-canvas">
@@ -617,8 +567,8 @@ export function OntologyGraphCanvas({
               ))}
             </div>
             <div className="v3-muted-text">
-              {resolvedDiagramKind === 'jinshiyuan-chain'
-                ? '效果验证：把 6 张台账通过唯一编号连成线，窜货与黑产异常一眼溯源到经销商与风控工单。'
+              {resolvedDiagramKind === 'jinshiyuan-chain' || blueprint.namespacePrefix === 'jsy'
+                ? '效果验证：把 6 张台账通过唯一编号连成线，真实连线与待补全连线一目了然。'
                 : resolvedDiagramKind === 'custom-chain'
                   ? '效果验证：自由导入的业务表格已拆解成独立对象卡片与关系连线，后续校验与追查都基于这张图进行。'
                   : '效果验证：以前要在 4 张表格间来回复制粘贴 VLOOKUP，现在顺着连线一步就能查到负责店长。'}

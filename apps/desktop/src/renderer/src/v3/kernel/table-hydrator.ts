@@ -12,6 +12,7 @@ import {
   RDFS_SUBCLASS_OF,
   RDF_TYPE,
   normalizeNamespaceUri,
+  replaceLoneSurrogates,
   resolveTermIri,
   sanitizeLocalIdentifier,
   xsdIri,
@@ -37,27 +38,6 @@ export function tripleKey(t: RdfTriple): string {
     return `"${term.value}"@${term.lang ?? ''}^^${term.datatype ?? ''}`
   }
   return `${termKey(t.subject)}|${termKey(t.predicate)}|${termKey(t.object)}`
-}
-
-function replaceLoneSurrogates(input: string): string {
-  let out = ''
-  for (let i = 0; i < input.length; i += 1) {
-    const code = input.charCodeAt(i)
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = i + 1 < input.length ? input.charCodeAt(i + 1) : 0
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        out += input[i]! + input[i + 1]!
-        i += 1
-      } else {
-        out += '\uFFFD'
-      }
-    } else if (code >= 0xdc00 && code <= 0xdfff) {
-      out += '\uFFFD'
-    } else {
-      out += input[i]!
-    }
-  }
-  return out
 }
 
 function readRowCell(row: Record<string, string>, column: string): string {
@@ -230,6 +210,21 @@ export function hydrateTablesToGraph(
     targetClassLocal: string
   }[] = []
 
+  // Track ALL column values per subject IRI globally across mappings to catch cross-table collisions
+  const seenSubjects = new Map<
+    string,
+    {
+      mappingId: string
+      tableId: string
+      targetClassLocal: string
+      pkColumn: string
+      pkValue: string
+      rowIndices: number[]
+      rowRefsLabel: string[]
+      fieldValues: Map<string, Set<string>>
+    }
+  >()
+
   for (const mapping of mappings) {
     const table = tableMap.get(mapping.sourceTableId)
     if (!table) continue
@@ -267,12 +262,6 @@ export function hydrateTablesToGraph(
       }
     }
 
-    // Track ALL column values (bound & unbound, including empty strings) per subject IRI
-    const seenSubjects = new Map<
-      string,
-      { pkValue: string; rowIndices: number[]; fieldValues: Map<string, Set<string>> }
-    >()
-
     for (let rowIdx = 0; rowIdx < table.rows.length; rowIdx += 1) {
       const row = table.rows[rowIdx]!
       const rowNumber = rowIdx + 2 // 1-based CSV file line including header
@@ -295,10 +284,20 @@ export function hydrateTablesToGraph(
 
       let tracker = seenSubjects.get(subjectIri)
       if (!tracker) {
-        tracker = { pkValue: pkRaw, rowIndices: [rowNumber], fieldValues: new Map() }
+        tracker = {
+          mappingId: mapping.id,
+          tableId: table.id,
+          targetClassLocal,
+          pkColumn: mapping.primaryKeyColumn,
+          pkValue: pkRaw,
+          rowIndices: [rowNumber],
+          rowRefsLabel: [`${table.id}#${rowNumber}`],
+          fieldValues: new Map(),
+        }
         seenSubjects.set(subjectIri, tracker)
       } else {
         tracker.rowIndices.push(rowNumber)
+        tracker.rowRefsLabel.push(`${table.id}#${rowNumber}`)
       }
 
       // Record all table columns (including unbound columns and empty values) for collision detection
@@ -366,42 +365,42 @@ export function hydrateTablesToGraph(
         })
       }
     }
+  }
 
-    for (const [subjectIri, tracker] of seenSubjects.entries()) {
-      if (tracker.rowIndices.length < 2) continue
-      let emittedForSubject = 0
-      for (const [field, distinct] of tracker.fieldValues.entries()) {
-        if (distinct.size > 1) {
-          emittedForSubject += 1
-          identityCollisions.push({
-            id: `${mapping.id}:${subjectIri}:${field}`,
-            mappingId: mapping.id,
-            tableId: table.id,
-            targetClassLocal,
-            subjectIri,
-            pkColumn: mapping.primaryKeyColumn,
-            pkValue: tracker.pkValue,
-            rowIndices: [...tracker.rowIndices],
-            conflictingField: field,
-            distinctValues: [...distinct],
-          })
-        }
-      }
-      // Guarantee ANY subject IRI backed by >=2 source rows emits an identityCollision even on duplicate identical rows
-      if (emittedForSubject === 0) {
+  for (const [subjectIri, tracker] of seenSubjects.entries()) {
+    if (tracker.rowIndices.length < 2) continue
+    let emittedForSubject = 0
+    for (const [field, distinct] of tracker.fieldValues.entries()) {
+      if (distinct.size > 1) {
+        emittedForSubject += 1
         identityCollisions.push({
-          id: `${mapping.id}:${subjectIri}:${mapping.primaryKeyColumn}`,
-          mappingId: mapping.id,
-          tableId: table.id,
-          targetClassLocal,
+          id: `${tracker.mappingId}:${subjectIri}:${field}`,
+          mappingId: tracker.mappingId,
+          tableId: tracker.tableId,
+          targetClassLocal: tracker.targetClassLocal,
           subjectIri,
-          pkColumn: mapping.primaryKeyColumn,
+          pkColumn: tracker.pkColumn,
           pkValue: tracker.pkValue,
           rowIndices: [...tracker.rowIndices],
-          conflictingField: mapping.primaryKeyColumn,
-          distinctValues: tracker.rowIndices.map((r) => `第 ${r} 行重复主键 "${tracker.pkValue}"`),
+          conflictingField: field,
+          distinctValues: [...distinct],
         })
       }
+    }
+    // Guarantee ANY subject IRI backed by >=2 source rows emits an identityCollision even on duplicate identical rows
+    if (emittedForSubject === 0) {
+      identityCollisions.push({
+        id: `${tracker.mappingId}:${subjectIri}:${tracker.pkColumn}`,
+        mappingId: tracker.mappingId,
+        tableId: tracker.tableId,
+        targetClassLocal: tracker.targetClassLocal,
+        subjectIri,
+        pkColumn: tracker.pkColumn,
+        pkValue: tracker.pkValue,
+        rowIndices: [...tracker.rowIndices],
+        conflictingField: tracker.pkColumn,
+        distinctValues: tracker.rowRefsLabel.map((ref) => `${ref} 重复主键 "${tracker.pkValue}"`),
+      })
     }
   }
 

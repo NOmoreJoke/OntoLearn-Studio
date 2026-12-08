@@ -656,7 +656,7 @@ function isRuleViolatedAtSkillIndex(
     return (rule.type === 'MUST_NOT' && matched) || (rule.type === 'MUST' && !matched)
   }
 
-  if (rule.op === 'ne' && isRequiredSkillParam && !left.present) {
+  if (rule.op === 'ne' && !left.present && (isRequiredSkillParam || rule.type === 'MUST_NOT')) {
     return true
   }
 
@@ -706,6 +706,10 @@ function isRuleViolated(
   const usesSkillInput =
     rule.fieldPath.startsWith('proposal.firstSkillInput.') ||
     Boolean(rule.compareToFieldPath?.startsWith('proposal.firstSkillInput.'))
+  if (usesSkillInput && (!proposal.skillCalls || proposal.skillCalls.length === 0)) {
+    // Fail-closed: MUST_NOT or MUST rules referencing skill inputs cannot be bypassed via skillCalls: []
+    return rule.type === 'MUST_NOT' || rule.type === 'MUST'
+  }
   if (!usesSkillInput || proposal.skillCalls.length <= 1) {
     return isRuleViolatedAtSkillIndex(rule, proposal, skillMap, 0)
   }

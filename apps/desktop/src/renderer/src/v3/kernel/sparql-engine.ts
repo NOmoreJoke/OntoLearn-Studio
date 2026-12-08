@@ -4,6 +4,7 @@ import type { RdfTerm, RdfTriple, SparqlExecutionResult } from './types'
 
 export const MAX_SPARQL_BINDINGS = 10_000
 export const MAX_SPARQL_MATCH_STEPS = 250_000
+export const MAX_SPARQL_QUERY_CHARS = 32_768
 
 const FORBIDDEN_SPARQL_RE =
   /\b(INSERT|DELETE|LOAD|CLEAR|DROP|CREATE|MOVE|COPY|ADD|WITH|MODIFY|SERVICE)\b/i
@@ -485,6 +486,13 @@ export function executeReadOnlySparql(
   triples: readonly RdfTriple[],
 ): SparqlExecutionResult {
   const started = Date.now()
+  if (typeof queryText !== 'string' || queryText.length > MAX_SPARQL_QUERY_CHARS) {
+    return {
+      ok: false,
+      code: 'SYNTAX_ERROR',
+      message: `SPARQL 查询文本无效或超出安全长度上限（最多 ${MAX_SPARQL_QUERY_CHARS} 字符）。`,
+    }
+  }
   const { strippedComments, keywordSkeleton } = stripSparqlCommentsAndMaskForGuard(queryText)
   const cleaned = strippedComments.trim()
   if (!cleaned) {

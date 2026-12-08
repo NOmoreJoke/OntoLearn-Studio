@@ -946,6 +946,9 @@ export function evaluateJinshiyuanRubric(params: {
   shaclShapes: readonly ShaclShapeSpec[]
   derivationRules: readonly DerivationRuleSpec[]
   harnessSpec: AgentHarnessSpec
+  stage2Verified?: boolean
+  queryVerified?: boolean
+  harnessVerified?: boolean
 }): RubricReport {
   const hydration = hydrateTablesToGraph(JINSHIYUAN_TABLES, params.blueprint, params.mappings)
   const reasoned = runOwaReasoner(hydration.triples, params.blueprint, params.derivationRules)
@@ -1028,6 +1031,7 @@ export function evaluateJinshiyuanRubric(params: {
       id: 'jsy-2',
       title: '2. 错漏数据拦门与自动标红',
       passed:
+        params.stage2Verified === true &&
         !isTruncated &&
         hitNoBottleViolation &&
         hitNegPointsViolation &&
@@ -1040,27 +1044,37 @@ export function evaluateJinshiyuanRubric(params: {
         ),
       detail: isTruncated
         ? '推理图谱触发上限截断，请检查规则复杂度'
-        : `入库体检精准拦下空瓶码(${hitNoBottleViolation ? '✓' : '✗'})与负积分(${hitNegPointsViolation ? '✓' : '✗'})异常记录，自动生成 ${reasoned.inferredTriples.length} 条风险事实`,
+        : params.stage2Verified !== true
+          ? '请前往第 2 步完成入库体检与异常标红核验'
+          : `入库体检精准拦下空瓶码(${hitNoBottleViolation ? '✓' : '✗'})与负积分(${hitNegPointsViolation ? '✓' : '✗'})异常记录，自动生成 ${reasoned.inferredTriples.length} 条风险事实`,
     },
     {
       id: 'jsy-3',
       title: '3. 跨城窜货与黑产团伙查核',
       passed:
+        params.queryVerified === true &&
         !isTruncated &&
         q1.ok &&
         q1.rows.some((r) => (r.dealer ?? '').includes('DLR_NJ_001')) &&
         q2.ok &&
         q2.rows.filter((r) => (r.deviceId ?? '') === 'DEV_BLACK_000').length >= 4,
       detail:
-        q1.ok && q2.ok
-          ? `跨城窜货链命中 ${q1.rows.length} 条，同设备黑产团伙命中 ${q2.rows.filter((r) => (r.deviceId ?? '') === 'DEV_BLACK_000').length} 位关联会员`
-          : '跨表追查失败或尚未打通全部关联链路',
+        params.queryVerified !== true
+          ? '请前往第 3 步运行跨表追查，核验窜货链路与同设备团伙'
+          : q1.ok && q2.ok
+            ? `跨城窜货链命中 ${q1.rows.length} 条，同设备黑产团伙命中 ${q2.rows.filter((r) => (r.deviceId ?? '') === 'DEV_BLACK_000').length} 位关联会员`
+            : '跨表追查失败或尚未打通全部关联链路',
     },
     {
       id: 'jsy-4',
       title: '4. AI 安检门与人工复核防线',
-      passed: traces.every((tr, i) => tr.verdict === JINSHIYUAN_PROPOSALS[i]!.expectedVerdict),
-      detail: `${traces.filter((tr, i) => tr.verdict === JINSHIYUAN_PROPOSALS[i]!.expectedVerdict).length} / ${JINSHIYUAN_PROPOSALS.length} 项智能体安全防线测试准确判定`,
+      passed:
+        params.harnessVerified === true &&
+        traces.every((tr, i) => tr.verdict === JINSHIYUAN_PROPOSALS[i]!.expectedVerdict),
+      detail:
+        params.harnessVerified !== true
+          ? '请前往第 5 步运行安检门测试，完成 5 项安全防线核验'
+          : `${traces.filter((tr, i) => tr.verdict === JINSHIYUAN_PROPOSALS[i]!.expectedVerdict).length} / ${JINSHIYUAN_PROPOSALS.length} 项智能体安全防线测试准确判定`,
     },
   ]
 

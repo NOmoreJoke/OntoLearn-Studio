@@ -301,7 +301,7 @@ export const CROSS_PARADIGM_GLOSSARY: readonly CrossParadigmTerm[] = [
     industryTag: '主键唯一性碰撞',
     plain: '误把姓名或昵称当成唯一身份证时，系统会把两位不同顾客的数据强行合并覆盖，导致串单。',
     teaExample:
-      '知味茶饮案例：两个“王敏”撞车；今世缘案例：两位“缘聚行者”（MBR_005700 / MBR_014838）撞车。',
+      '知味茶饮案例：两位顾客都叫「王敏」，只能靠 M-018（黑金卡）与 M-209（普通卡）彻底区分，否则积分与客诉会撞车合并。',
     semantic: '同一 IRI 被多行不同属性写入冲突',
     lpg: 'UNIQUE 主键合并冲突报错',
     palantir: 'Primary Key 冲突拒绝入库',
