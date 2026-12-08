@@ -15,6 +15,8 @@ import type {
 export type * from './quality'
 import type { AgentBridge, AgentIpcMap } from './agent'
 export * from './agent'
+import type { StudyChatBridge, StudyChatIpcMap } from './study-chat'
+export * from './study-chat'
 import type {
   OntologyTurtleExportResultDTO,
   OntologyTurtleImportCheckArgs,
@@ -27,8 +29,9 @@ import type { BehaviorBridge } from './behavior'
 export * from './behavior'
 import type { ScenarioBridge } from './scenario'
 export * from './scenario'
-import type { TransferBridge } from './transfer'
+import type { MarkdownReportBridge, TransferBridge } from './transfer'
 export * from './transfer'
+export * from './markdown-report'
 
 export const PROTOCOL_VERSION = 2 as const
 // Private preload delivery protocol. These are never exposed on DesktopBridge
@@ -477,7 +480,8 @@ export interface DesktopBridge
     ProjectCheckpointBridge,
     LearningLedgerBridge,
     ModelBridge,
-    AgentBridge {
+    AgentBridge,
+    StudyChatBridge {
   getEngineHealth(): Promise<HealthResult>
   restoreTasks(): Promise<BridgeResult<TaskView>>
   getActiveProject(): Promise<BridgeResult<ProjectView | null>>
@@ -498,247 +502,249 @@ type ProjectBridgeIpc<Method extends keyof MainlineProjectBridge> = {
   result: Awaited<ReturnType<MainlineProjectBridge[Method]>>
 }
 
-export type DesktopIpcMap = AgentIpcMap & {
-  'project:mapping-source-select': ProjectBridgeIpc<'selectMappingSource'>
-  'project:mapping-preview': ProjectBridgeIpc<'previewMapping'>
-  'project:mapping-prepare-commit': ProjectBridgeIpc<'prepareMappingCommit'>
-  'project:mapping-draft-read': ProjectBridgeIpc<'readMappingDraft'>
-  'project:mapping-draft-save': ProjectBridgeIpc<'saveMappingDraft'>
-  'project:behavior-run': ProjectBridgeIpc<'runBehaviorSample'>
-  'project:behavior-read': ProjectBridgeIpc<'readBehaviorRun'>
-  'project:behavior-cancel': ProjectBridgeIpc<'cancelBehaviorRun'>
-  'project:scenario-create': ProjectBridgeIpc<'createScenario'>
-  'project:scenario-copy': ProjectBridgeIpc<'copyScenario'>
-  'project:scenario-list': ProjectBridgeIpc<'listScenarios'>
-  'project:scenario-read': ProjectBridgeIpc<'readScenario'>
-  'project:scenario-run-read': ProjectBridgeIpc<'readScenarioRun'>
-  'project:scenario-run': ProjectBridgeIpc<'startScenarioRun'>
-  'project:scenario-cancel': ProjectBridgeIpc<'cancelScenarioRun'>
-  'project:scenario-resume': ProjectBridgeIpc<'resumeScenarioRun'>
-  'project:scenario-compare': ProjectBridgeIpc<'compareScenarioRuns'>
-  'project:scenario-run-delete': ProjectBridgeIpc<'deleteScenarioRun'>
-  'project:scenario-restore': ProjectBridgeIpc<'restoreScenarioBaseline'>
-  'project:transfer-package-export-check': ProjectBridgeIpc<'checkProjectPackageExport'>
-  'project:transfer-package-export': ProjectBridgeIpc<'exportProjectPackage'>
-  'project:transfer-package-import-check': ProjectBridgeIpc<'checkProjectPackageImport'>
-  'project:transfer-package-import': ProjectBridgeIpc<'importProjectPackage'>
-  'project:transfer-report-prepare': ProjectBridgeIpc<'prepareProjectHtmlReport'>
-  'project:transfer-report-export': ProjectBridgeIpc<'exportProjectHtmlReport'>
-  'project:transfer-select': ProjectBridgeIpc<'selectTransferFile'>
-  'project:ontology-export': {
-    args: []
-    result: Awaited<ReturnType<MainlineProjectBridge['exportProjectOntology']>>
+export type DesktopIpcMap = AgentIpcMap &
+  StudyChatIpcMap & {
+    'project:mapping-source-select': ProjectBridgeIpc<'selectMappingSource'>
+    'project:mapping-preview': ProjectBridgeIpc<'previewMapping'>
+    'project:mapping-prepare-commit': ProjectBridgeIpc<'prepareMappingCommit'>
+    'project:mapping-draft-read': ProjectBridgeIpc<'readMappingDraft'>
+    'project:mapping-draft-save': ProjectBridgeIpc<'saveMappingDraft'>
+    'project:behavior-run': ProjectBridgeIpc<'runBehaviorSample'>
+    'project:behavior-read': ProjectBridgeIpc<'readBehaviorRun'>
+    'project:behavior-cancel': ProjectBridgeIpc<'cancelBehaviorRun'>
+    'project:scenario-create': ProjectBridgeIpc<'createScenario'>
+    'project:scenario-copy': ProjectBridgeIpc<'copyScenario'>
+    'project:scenario-list': ProjectBridgeIpc<'listScenarios'>
+    'project:scenario-read': ProjectBridgeIpc<'readScenario'>
+    'project:scenario-run-read': ProjectBridgeIpc<'readScenarioRun'>
+    'project:scenario-run': ProjectBridgeIpc<'startScenarioRun'>
+    'project:scenario-cancel': ProjectBridgeIpc<'cancelScenarioRun'>
+    'project:scenario-resume': ProjectBridgeIpc<'resumeScenarioRun'>
+    'project:scenario-compare': ProjectBridgeIpc<'compareScenarioRuns'>
+    'project:scenario-run-delete': ProjectBridgeIpc<'deleteScenarioRun'>
+    'project:scenario-restore': ProjectBridgeIpc<'restoreScenarioBaseline'>
+    'project:transfer-package-export-check': ProjectBridgeIpc<'checkProjectPackageExport'>
+    'project:transfer-package-export': ProjectBridgeIpc<'exportProjectPackage'>
+    'project:transfer-package-import-check': ProjectBridgeIpc<'checkProjectPackageImport'>
+    'project:transfer-package-import': ProjectBridgeIpc<'importProjectPackage'>
+    'project:transfer-report-prepare': ProjectBridgeIpc<'prepareProjectHtmlReport'>
+    'project:transfer-report-export': ProjectBridgeIpc<'exportProjectHtmlReport'>
+    'project:exportMarkdownReport': ProjectBridgeIpc<'exportProjectMarkdownReport'>
+    'project:transfer-select': ProjectBridgeIpc<'selectTransferFile'>
+    'project:ontology-export': {
+      args: []
+      result: Awaited<ReturnType<MainlineProjectBridge['exportProjectOntology']>>
+    }
+    'project:ontology-import-check': {
+      args: Parameters<MainlineProjectBridge['checkProjectOntologyImport']>
+      result: Awaited<ReturnType<MainlineProjectBridge['checkProjectOntologyImport']>>
+    }
+    'project:checkpoint-list': {
+      args: [args: Parameters<ProjectCheckpointBridge['listProjectCheckpoints']>[0]]
+      result: Awaited<ReturnType<ProjectCheckpointBridge['listProjectCheckpoints']>>
+    }
+    'project:checkpoint-create': {
+      args: [args: Parameters<ProjectCheckpointBridge['createProjectCheckpoint']>[0]]
+      result: Awaited<ReturnType<ProjectCheckpointBridge['createProjectCheckpoint']>>
+    }
+    'project:quality-read': {
+      args: [args: Parameters<QualityWorkspaceBridge['getProjectQualityState']>[0]]
+      result: Awaited<ReturnType<QualityWorkspaceBridge['getProjectQualityState']>>
+    }
+    'project:quality-prepare': {
+      args: [args: Parameters<QualityWorkspaceBridge['prepareProjectQualityCheck']>[0]]
+      result: Awaited<ReturnType<QualityWorkspaceBridge['prepareProjectQualityCheck']>>
+    }
+    'project:quality-check': {
+      args: [args: Parameters<QualityWorkspaceBridge['runProjectQualityCheck']>[0]]
+      result: Awaited<ReturnType<QualityWorkspaceBridge['runProjectQualityCheck']>>
+    }
+    'project:learning-read': {
+      args: [args: Parameters<LearningLedgerBridge['getProjectLearningState']>[0]]
+      result: Awaited<ReturnType<LearningLedgerBridge['getProjectLearningState']>>
+    }
+    'project:learning-attempt-start': {
+      args: [args: Parameters<LearningLedgerBridge['startLearningAttempt']>[0]]
+      result: Awaited<ReturnType<LearningLedgerBridge['startLearningAttempt']>>
+    }
+    'project:learning-hint-record': {
+      args: [args: Parameters<LearningLedgerBridge['recordLearningHint']>[0]]
+      result: Awaited<ReturnType<LearningLedgerBridge['recordLearningHint']>>
+    }
+    'project:learning-observation-record': {
+      args: [args: Parameters<LearningLedgerBridge['recordLearningObservation']>[0]]
+      result: Awaited<ReturnType<LearningLedgerBridge['recordLearningObservation']>>
+    }
+    'project:learning-task-check': {
+      args: [args: Parameters<LearningLedgerBridge['checkLearningTask']>[0]]
+      result: Awaited<ReturnType<LearningLedgerBridge['checkLearningTask']>>
+    }
+    'project:restore-pending': {
+      args: []
+      result: Awaited<ReturnType<ProjectCheckpointBridge['getPendingProjectRestoreOperations']>>
+    }
+    'project:restore-preview': {
+      args: [args: Parameters<ProjectCheckpointBridge['previewProjectRestore']>[0]]
+      result: Awaited<ReturnType<ProjectCheckpointBridge['previewProjectRestore']>>
+    }
+    'project:restore-page': {
+      args: [args: Parameters<ProjectCheckpointBridge['getProjectRestorePage']>[0]]
+      result: Awaited<ReturnType<ProjectCheckpointBridge['getProjectRestorePage']>>
+    }
+    'project:restore-confirm': {
+      args: [args: Parameters<ProjectCheckpointBridge['confirmProjectRestore']>[0]]
+      result: Awaited<ReturnType<ProjectCheckpointBridge['confirmProjectRestore']>>
+    }
+    'project:restore-apply': {
+      args: [args: Parameters<ProjectCheckpointBridge['restoreProject']>[0]]
+      result: Awaited<ReturnType<ProjectCheckpointBridge['restoreProject']>>
+    }
+    'project:restore-operation': {
+      args: [args: Parameters<ProjectCheckpointBridge['getProjectRestoreOperation']>[0]]
+      result: Awaited<ReturnType<ProjectCheckpointBridge['getProjectRestoreOperation']>>
+    }
+    'project:management-pending': {
+      args: []
+      result: Awaited<ReturnType<ProjectManagementBridge['getPendingProjectManagementOperations']>>
+    }
+    'project:management-catalog': {
+      args: [args: Parameters<ProjectManagementBridge['getProjectManagementCatalog']>[0]]
+      result: Awaited<ReturnType<ProjectManagementBridge['getProjectManagementCatalog']>>
+    }
+    'project:management-state': {
+      args: []
+      result: Awaited<ReturnType<ProjectManagementBridge['getProjectManagementState']>>
+    }
+    'project:management-preview': {
+      args: [args: Parameters<ProjectManagementBridge['previewProjectManagement']>[0]]
+      result: Awaited<ReturnType<ProjectManagementBridge['previewProjectManagement']>>
+    }
+    'project:management-confirm': {
+      args: [args: Parameters<ProjectManagementBridge['confirmProjectManagement']>[0]]
+      result: Awaited<ReturnType<ProjectManagementBridge['confirmProjectManagement']>>
+    }
+    'project:management-apply': {
+      args: [args: Parameters<ProjectManagementBridge['applyProjectManagement']>[0]]
+      result: Awaited<ReturnType<ProjectManagementBridge['applyProjectManagement']>>
+    }
+    'project:management-operation': {
+      args: [args: Parameters<ProjectManagementBridge['getProjectManagementOperation']>[0]]
+      result: Awaited<ReturnType<ProjectManagementBridge['getProjectManagementOperation']>>
+    }
+    'library:location': {
+      args: []
+      result: Awaited<ReturnType<LibraryLocationBridge['getLibraryLocation']>>
+    }
+    'library:choose': {
+      args: [args: Parameters<LibraryLocationBridge['chooseLibraryLocation']>[0]]
+      result: Awaited<ReturnType<LibraryLocationBridge['chooseLibraryLocation']>>
+    }
+    'library:workspace': {
+      args: [args: Parameters<LibraryLocationBridge['reportLibraryWorkspace']>[0]]
+      result: Awaited<ReturnType<LibraryLocationBridge['reportLibraryWorkspace']>>
+    }
+    'library:switch': {
+      args: [args: Parameters<LibraryLocationBridge['switchLibraryLocation']>[0]]
+      result: Awaited<ReturnType<LibraryLocationBridge['switchLibraryLocation']>>
+    }
+    'project:draft-save': {
+      args: [args: Parameters<MainlineProjectBridge['saveProjectDraft']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['saveProjectDraft']>>
+    }
+    'project:catalog': {
+      args: [args: Parameters<MainlineProjectBridge['getProjectCatalog']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['getProjectCatalog']>>
+    }
+    'project:create-blank': {
+      args: [args: Parameters<MainlineProjectBridge['createBlankProject']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['createBlankProject']>>
+    }
+    'project:create-example': {
+      args: [args: Parameters<MainlineProjectBridge['createExampleProject']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['createExampleProject']>>
+    }
+    'project:open': {
+      args: [args: Parameters<MainlineProjectBridge['openProject']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['openProject']>>
+    }
+    'project:read': {
+      args: [args: Parameters<MainlineProjectBridge['readProject']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['readProject']>>
+    }
+    'project:ownership-detail': {
+      args: [args: Parameters<MainlineProjectBridge['getOwnershipConflictDetailPage']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['getOwnershipConflictDetailPage']>>
+    }
+    'project:changeset-preview': {
+      args: [args: Parameters<MainlineProjectBridge['previewProjectChangeset']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['previewProjectChangeset']>>
+    }
+    'project:changeset-diff-page': {
+      args: [args: Parameters<MainlineProjectBridge['getProjectDiffPage']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['getProjectDiffPage']>>
+    }
+    'project:changeset-confirm': {
+      args: [args: Parameters<MainlineProjectBridge['confirmProjectChangeset']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['confirmProjectChangeset']>>
+    }
+    'project:changeset-commit': {
+      args: [args: Parameters<MainlineProjectBridge['commitProjectChangeSet']>[0]]
+      result: Awaited<ReturnType<MainlineProjectBridge['commitProjectChangeSet']>>
+    }
+    'query:definition-base': {
+      args: []
+      result: Awaited<ReturnType<QueryConsumerBridge['getQueryDefinitionBase']>>
+    }
+    'query:definition-load': {
+      args: [args: Parameters<QueryConsumerBridge['loadQueryDefinition']>[0]]
+      result: Awaited<ReturnType<QueryConsumerBridge['loadQueryDefinition']>>
+    }
+    'query:execute-saved': {
+      args: [args: QueryExecuteArgs]
+      result: Awaited<ReturnType<QueryConsumerBridge['executeSavedQuery']>>
+    }
+    'query:result-describe': {
+      args: [args: { resultId: string }]
+      result: Awaited<ReturnType<QueryConsumerBridge['getQueryResultDescriptor']>>
+    }
+    'query:result-text-page': {
+      args: [args: Parameters<QueryConsumerBridge['getQueryExecutedTextPage']>[0]]
+      result: Awaited<ReturnType<QueryConsumerBridge['getQueryExecutedTextPage']>>
+    }
+    'query:result-rows-page': {
+      args: [args: Parameters<QueryConsumerBridge['getQueryRowsPage']>[0]]
+      result: Awaited<ReturnType<QueryConsumerBridge['getQueryRowsPage']>>
+    }
+    'engine:health': { args: []; result: Awaited<ReturnType<DesktopBridge['getEngineHealth']>> }
+    'tasks:restore': { args: []; result: Awaited<ReturnType<DesktopBridge['restoreTasks']>> }
+    'project:active': { args: []; result: Awaited<ReturnType<DesktopBridge['getActiveProject']>> }
+    'job:get': { args: [jobId: string]; result: Awaited<ReturnType<DesktopBridge['getJob']>> }
+    'job:list': {
+      args: [options: JobListOptions]
+      result: Awaited<ReturnType<DesktopBridge['listJobs']>>
+    }
+    'job:cancel': { args: [jobId: string]; result: Awaited<ReturnType<DesktopBridge['cancelJob']>> }
+    'job:subscribe': {
+      args: [jobId: string]
+      result: Awaited<ReturnType<DesktopBridge['subscribeJob']>>
+    }
+    'job:unsubscribe': {
+      args: [request: { jobId: string; generation: number }]
+      result: Awaited<ReturnType<DesktopBridge['unsubscribeJob']>>
+    }
+    'result:get': {
+      args: [resultId: string]
+      result: Awaited<ReturnType<DesktopBridge['getResult']>>
+    }
+    'result:page': {
+      args: [options: ResultPageOptions]
+      result: Awaited<ReturnType<DesktopBridge['getResultPage']>>
+    }
+    'operation:get': {
+      args: [operationId: string]
+      result: Awaited<ReturnType<DesktopBridge['getOperation']>>
+    }
   }
-  'project:ontology-import-check': {
-    args: Parameters<MainlineProjectBridge['checkProjectOntologyImport']>
-    result: Awaited<ReturnType<MainlineProjectBridge['checkProjectOntologyImport']>>
-  }
-  'project:checkpoint-list': {
-    args: [args: Parameters<ProjectCheckpointBridge['listProjectCheckpoints']>[0]]
-    result: Awaited<ReturnType<ProjectCheckpointBridge['listProjectCheckpoints']>>
-  }
-  'project:checkpoint-create': {
-    args: [args: Parameters<ProjectCheckpointBridge['createProjectCheckpoint']>[0]]
-    result: Awaited<ReturnType<ProjectCheckpointBridge['createProjectCheckpoint']>>
-  }
-  'project:quality-read': {
-    args: [args: Parameters<QualityWorkspaceBridge['getProjectQualityState']>[0]]
-    result: Awaited<ReturnType<QualityWorkspaceBridge['getProjectQualityState']>>
-  }
-  'project:quality-prepare': {
-    args: [args: Parameters<QualityWorkspaceBridge['prepareProjectQualityCheck']>[0]]
-    result: Awaited<ReturnType<QualityWorkspaceBridge['prepareProjectQualityCheck']>>
-  }
-  'project:quality-check': {
-    args: [args: Parameters<QualityWorkspaceBridge['runProjectQualityCheck']>[0]]
-    result: Awaited<ReturnType<QualityWorkspaceBridge['runProjectQualityCheck']>>
-  }
-  'project:learning-read': {
-    args: [args: Parameters<LearningLedgerBridge['getProjectLearningState']>[0]]
-    result: Awaited<ReturnType<LearningLedgerBridge['getProjectLearningState']>>
-  }
-  'project:learning-attempt-start': {
-    args: [args: Parameters<LearningLedgerBridge['startLearningAttempt']>[0]]
-    result: Awaited<ReturnType<LearningLedgerBridge['startLearningAttempt']>>
-  }
-  'project:learning-hint-record': {
-    args: [args: Parameters<LearningLedgerBridge['recordLearningHint']>[0]]
-    result: Awaited<ReturnType<LearningLedgerBridge['recordLearningHint']>>
-  }
-  'project:learning-observation-record': {
-    args: [args: Parameters<LearningLedgerBridge['recordLearningObservation']>[0]]
-    result: Awaited<ReturnType<LearningLedgerBridge['recordLearningObservation']>>
-  }
-  'project:learning-task-check': {
-    args: [args: Parameters<LearningLedgerBridge['checkLearningTask']>[0]]
-    result: Awaited<ReturnType<LearningLedgerBridge['checkLearningTask']>>
-  }
-  'project:restore-pending': {
-    args: []
-    result: Awaited<ReturnType<ProjectCheckpointBridge['getPendingProjectRestoreOperations']>>
-  }
-  'project:restore-preview': {
-    args: [args: Parameters<ProjectCheckpointBridge['previewProjectRestore']>[0]]
-    result: Awaited<ReturnType<ProjectCheckpointBridge['previewProjectRestore']>>
-  }
-  'project:restore-page': {
-    args: [args: Parameters<ProjectCheckpointBridge['getProjectRestorePage']>[0]]
-    result: Awaited<ReturnType<ProjectCheckpointBridge['getProjectRestorePage']>>
-  }
-  'project:restore-confirm': {
-    args: [args: Parameters<ProjectCheckpointBridge['confirmProjectRestore']>[0]]
-    result: Awaited<ReturnType<ProjectCheckpointBridge['confirmProjectRestore']>>
-  }
-  'project:restore-apply': {
-    args: [args: Parameters<ProjectCheckpointBridge['restoreProject']>[0]]
-    result: Awaited<ReturnType<ProjectCheckpointBridge['restoreProject']>>
-  }
-  'project:restore-operation': {
-    args: [args: Parameters<ProjectCheckpointBridge['getProjectRestoreOperation']>[0]]
-    result: Awaited<ReturnType<ProjectCheckpointBridge['getProjectRestoreOperation']>>
-  }
-  'project:management-pending': {
-    args: []
-    result: Awaited<ReturnType<ProjectManagementBridge['getPendingProjectManagementOperations']>>
-  }
-  'project:management-catalog': {
-    args: [args: Parameters<ProjectManagementBridge['getProjectManagementCatalog']>[0]]
-    result: Awaited<ReturnType<ProjectManagementBridge['getProjectManagementCatalog']>>
-  }
-  'project:management-state': {
-    args: []
-    result: Awaited<ReturnType<ProjectManagementBridge['getProjectManagementState']>>
-  }
-  'project:management-preview': {
-    args: [args: Parameters<ProjectManagementBridge['previewProjectManagement']>[0]]
-    result: Awaited<ReturnType<ProjectManagementBridge['previewProjectManagement']>>
-  }
-  'project:management-confirm': {
-    args: [args: Parameters<ProjectManagementBridge['confirmProjectManagement']>[0]]
-    result: Awaited<ReturnType<ProjectManagementBridge['confirmProjectManagement']>>
-  }
-  'project:management-apply': {
-    args: [args: Parameters<ProjectManagementBridge['applyProjectManagement']>[0]]
-    result: Awaited<ReturnType<ProjectManagementBridge['applyProjectManagement']>>
-  }
-  'project:management-operation': {
-    args: [args: Parameters<ProjectManagementBridge['getProjectManagementOperation']>[0]]
-    result: Awaited<ReturnType<ProjectManagementBridge['getProjectManagementOperation']>>
-  }
-  'library:location': {
-    args: []
-    result: Awaited<ReturnType<LibraryLocationBridge['getLibraryLocation']>>
-  }
-  'library:choose': {
-    args: [args: Parameters<LibraryLocationBridge['chooseLibraryLocation']>[0]]
-    result: Awaited<ReturnType<LibraryLocationBridge['chooseLibraryLocation']>>
-  }
-  'library:workspace': {
-    args: [args: Parameters<LibraryLocationBridge['reportLibraryWorkspace']>[0]]
-    result: Awaited<ReturnType<LibraryLocationBridge['reportLibraryWorkspace']>>
-  }
-  'library:switch': {
-    args: [args: Parameters<LibraryLocationBridge['switchLibraryLocation']>[0]]
-    result: Awaited<ReturnType<LibraryLocationBridge['switchLibraryLocation']>>
-  }
-  'project:draft-save': {
-    args: [args: Parameters<MainlineProjectBridge['saveProjectDraft']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['saveProjectDraft']>>
-  }
-  'project:catalog': {
-    args: [args: Parameters<MainlineProjectBridge['getProjectCatalog']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['getProjectCatalog']>>
-  }
-  'project:create-blank': {
-    args: [args: Parameters<MainlineProjectBridge['createBlankProject']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['createBlankProject']>>
-  }
-  'project:create-example': {
-    args: [args: Parameters<MainlineProjectBridge['createExampleProject']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['createExampleProject']>>
-  }
-  'project:open': {
-    args: [args: Parameters<MainlineProjectBridge['openProject']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['openProject']>>
-  }
-  'project:read': {
-    args: [args: Parameters<MainlineProjectBridge['readProject']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['readProject']>>
-  }
-  'project:ownership-detail': {
-    args: [args: Parameters<MainlineProjectBridge['getOwnershipConflictDetailPage']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['getOwnershipConflictDetailPage']>>
-  }
-  'project:changeset-preview': {
-    args: [args: Parameters<MainlineProjectBridge['previewProjectChangeset']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['previewProjectChangeset']>>
-  }
-  'project:changeset-diff-page': {
-    args: [args: Parameters<MainlineProjectBridge['getProjectDiffPage']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['getProjectDiffPage']>>
-  }
-  'project:changeset-confirm': {
-    args: [args: Parameters<MainlineProjectBridge['confirmProjectChangeset']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['confirmProjectChangeset']>>
-  }
-  'project:changeset-commit': {
-    args: [args: Parameters<MainlineProjectBridge['commitProjectChangeSet']>[0]]
-    result: Awaited<ReturnType<MainlineProjectBridge['commitProjectChangeSet']>>
-  }
-  'query:definition-base': {
-    args: []
-    result: Awaited<ReturnType<QueryConsumerBridge['getQueryDefinitionBase']>>
-  }
-  'query:definition-load': {
-    args: [args: Parameters<QueryConsumerBridge['loadQueryDefinition']>[0]]
-    result: Awaited<ReturnType<QueryConsumerBridge['loadQueryDefinition']>>
-  }
-  'query:execute-saved': {
-    args: [args: QueryExecuteArgs]
-    result: Awaited<ReturnType<QueryConsumerBridge['executeSavedQuery']>>
-  }
-  'query:result-describe': {
-    args: [args: { resultId: string }]
-    result: Awaited<ReturnType<QueryConsumerBridge['getQueryResultDescriptor']>>
-  }
-  'query:result-text-page': {
-    args: [args: Parameters<QueryConsumerBridge['getQueryExecutedTextPage']>[0]]
-    result: Awaited<ReturnType<QueryConsumerBridge['getQueryExecutedTextPage']>>
-  }
-  'query:result-rows-page': {
-    args: [args: Parameters<QueryConsumerBridge['getQueryRowsPage']>[0]]
-    result: Awaited<ReturnType<QueryConsumerBridge['getQueryRowsPage']>>
-  }
-  'engine:health': { args: []; result: Awaited<ReturnType<DesktopBridge['getEngineHealth']>> }
-  'tasks:restore': { args: []; result: Awaited<ReturnType<DesktopBridge['restoreTasks']>> }
-  'project:active': { args: []; result: Awaited<ReturnType<DesktopBridge['getActiveProject']>> }
-  'job:get': { args: [jobId: string]; result: Awaited<ReturnType<DesktopBridge['getJob']>> }
-  'job:list': {
-    args: [options: JobListOptions]
-    result: Awaited<ReturnType<DesktopBridge['listJobs']>>
-  }
-  'job:cancel': { args: [jobId: string]; result: Awaited<ReturnType<DesktopBridge['cancelJob']>> }
-  'job:subscribe': {
-    args: [jobId: string]
-    result: Awaited<ReturnType<DesktopBridge['subscribeJob']>>
-  }
-  'job:unsubscribe': {
-    args: [request: { jobId: string; generation: number }]
-    result: Awaited<ReturnType<DesktopBridge['unsubscribeJob']>>
-  }
-  'result:get': {
-    args: [resultId: string]
-    result: Awaited<ReturnType<DesktopBridge['getResult']>>
-  }
-  'result:page': {
-    args: [options: ResultPageOptions]
-    result: Awaited<ReturnType<DesktopBridge['getResultPage']>>
-  }
-  'operation:get': {
-    args: [operationId: string]
-    result: Awaited<ReturnType<DesktopBridge['getOperation']>>
-  }
-}
 export type DesktopIpcChannel = keyof DesktopIpcMap
 export type DesktopIpcHandlers = {
   [Channel in DesktopIpcChannel]: (
@@ -1265,7 +1271,8 @@ export interface MainlineProjectBridge
     MappingBridge,
     BehaviorBridge,
     ScenarioBridge,
-    TransferBridge {
+    TransferBridge,
+    MarkdownReportBridge {
   exportProjectOntology(
     args: Record<string, never>,
   ): Promise<BridgeResult<OntologyTurtleExportResultDTO>>

@@ -12,10 +12,15 @@ import base64
 import hashlib
 import html
 import json
+import re
 from datetime import UTC, datetime
 
 from ontolearn_engine.storage import canonical, digest
-from ontolearn_engine.transfer.credential_scan import sanitize_text
+from ontolearn_engine.transfer.credential_scan import (
+    host_path_marker,
+    sanitize_text,
+    scan_projection,
+)
 
 PROJECTION_VERSION = "ontolearn-report-v1"
 MAX_LIST = 200
@@ -448,3 +453,116 @@ def render_html(report):
         + f"<h2>待解决</h2>{unresolved}"
         + "</body></html>"
     )
+
+
+_MD_NEWLINE_RE = re.compile(r"\r\n|\r|\n")
+_MD_ESCAPE_RE = re.compile(r"([\\|<>`\[\]])")
+
+
+def md_escape_inline(value):
+    """Escape inline Markdown / GFM table / HTML-like delimiters while collapsing newlines."""
+    normalized = _MD_NEWLINE_RE.sub(" ", "" if value is None else str(value))
+    return _MD_ESCAPE_RE.sub(r"\\\1", normalized)
+
+
+def render_markdown(report):
+    """Render deterministic same-source Markdown from ``ontolearn-report-v1``."""
+
+    def bullet_section(heading, values):
+        body = "\n".join(f"- {md_escape_inline(item)}" for item in values) if values else "暂无。"
+        return f"## {heading}\n\n{body}"
+
+    def learning_section(attempts):
+        if not attempts:
+            return "## 学习\n\n暂无学习尝试记录。"
+        rows = [
+            "| "
+            + " | ".join(
+                [
+                    md_escape_inline(a["taskId"]),
+                    md_escape_inline(a["attemptId"]),
+                    "是" if a["transferTask"] else "否",
+                    "是" if a["operationCompleted"] else "否",
+                    md_escape_inline(a["hint"]),
+                    md_escape_inline(a["agentAssistance"]),
+                    md_escape_inline(a["check"]["status"]),
+                    md_escape_inline(a["check"]["evidenceRef"] or ""),
+                    "是" if a["independentTransferSuccess"] else "否",
+                ]
+            )
+            + " |"
+            for a in attempts
+        ]
+        header = (
+            "| 任务 | 尝试 | 迁移任务 | 已完成操作 | 提示 | Agent 协助 | "
+            "检查 | 证据 | 独立迁移成功 |"
+        )
+        return "\n".join(
+            [
+                "## 学习",
+                "",
+                header,
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+                *rows,
+            ]
+        )
+
+    def result_section(heading, results):
+        if not results:
+            return f"## {heading}\n\n暂无。"
+        rows = [
+            f"| {md_escape_inline(r['resultId'])} | {r['inputRevision']} | "
+            f"{md_escape_inline(r['semanticsVersion'])} | {md_escape_inline(r['scope'])} | "
+            f"{md_escape_inline(r['status'])} | {md_escape_inline(r['statusNote'])} | "
+            f"{md_escape_inline(r['summary'])} |"
+            for r in results
+        ]
+        return "\n".join(
+            [
+                f"## {heading}",
+                "",
+                "| 结果 | 输入版本 | 语义版本 | 范围 | 状态 | 说明 | 摘要 |",
+                "| --- | --- | --- | --- | --- | --- | --- |",
+                *rows,
+            ]
+        )
+
+    learning = report.get("learning") or []
+    independent = sum(1 for attempt in learning if attempt.get("independentTransferSuccess"))
+    blocks = [
+        f"# {md_escape_inline(report['title'])}",
+        (
+            f"> 项目 {md_escape_inline(report['projectId'])} · 版本 {report['projectRevision']} · "
+            f"生成于 {md_escape_inline(report['generatedAt'])} · 独立迁移成功 {independent} 项"
+        ),
+        bullet_section("目标", report.get("goals")),
+        bullet_section("能力问题", report.get("competencyQuestions")),
+        learning_section(learning),
+        bullet_section("本体", report.get("ontologySummary")),
+        bullet_section("数据", report.get("dataSummary")),
+        result_section("查询结果", report.get("queryResults") or []),
+        result_section("验证结果", report.get("validationResults") or []),
+        result_section("行为结果", report.get("behaviorResults") or []),
+        result_section("场景对比", report.get("scenarioComparisons") or []),
+        bullet_section("假设", report.get("assumptions")),
+        bullet_section("待解决", report.get("unresolved")),
+    ]
+    return "\n\n".join(blocks) + "\n"
+
+
+def export_markdown_report(store, project, internal, host=None):
+    """Collect, credential-scan, host-path-check, render, and rescan Markdown."""
+    report = collect(store, project, internal, host)
+    credential_scan = scan_projection(report)
+    if host_path_marker(canonical(report)):
+        raise ValueError("HOST_PATH_MARKER_DETECTED")
+    markdown = render_markdown(report)
+    markdown_scan = scan_projection({"markdown": markdown})
+    if host_path_marker(markdown):
+        raise ValueError("HOST_PATH_MARKER_DETECTED")
+    status = "redacted" if ("redacted" in (credential_scan, markdown_scan)) else "clear"
+    return {
+        "report": report,
+        "credentialScan": {"version": 1, "status": status},
+        "markdown": markdown,
+    }

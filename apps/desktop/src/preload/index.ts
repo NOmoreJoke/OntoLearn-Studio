@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   agentIpcMethods,
+  studyChatIpcMethods,
   isTaskUpdate,
   mainlineDeliveryEnvelopeSchema,
   mainlineDeliveryAcceptedSchema,
@@ -75,6 +76,7 @@ const bridge: DesktopBridge = {
   importProjectPackage: (args) => receiveMainline('project:transfer-package-import', args),
   prepareProjectHtmlReport: (args) => receiveMainline('project:transfer-report-prepare', args),
   exportProjectHtmlReport: (args) => receiveMainline('project:transfer-report-export', args),
+  exportProjectMarkdownReport: (args) => receiveMainline('project:exportMarkdownReport', args),
   selectTransferFile: (args) => receiveMainline('project:transfer-select', args),
   listProjectCheckpoints: (args) => receiveMainline('project:checkpoint-list', args),
   createProjectCheckpoint: (args) => receiveMainline('project:checkpoint-create', args),
@@ -134,6 +136,19 @@ const bridge: DesktopBridge = {
     ipcRenderer.invoke('agent-model:set-enabled', args),
   [agentIpcMethods['agent-model:remove']]: (args) => ipcRenderer.invoke('agent-model:remove', args),
   [agentIpcMethods['agent-model:probe']]: (args) => ipcRenderer.invoke('agent-model:probe', args),
+  [studyChatIpcMethods['studyChat:state']]: () => ipcRenderer.invoke('studyChat:state'),
+  [studyChatIpcMethods['studyChat:save-key']]: (args) =>
+    ipcRenderer.invoke('studyChat:save-key', args),
+  [studyChatIpcMethods['studyChat:set-model']]: (args) =>
+    ipcRenderer.invoke('studyChat:set-model', args),
+  [studyChatIpcMethods['studyChat:clear-key']]: () => ipcRenderer.invoke('studyChat:clear-key'),
+  [studyChatIpcMethods['studyChat:test-connection']]: () =>
+    ipcRenderer.invoke('studyChat:test-connection'),
+  [studyChatIpcMethods['studyChat:send']]: (args) => ipcRenderer.invoke('studyChat:send', args),
+  [studyChatIpcMethods['studyChat:cancel']]: (args) => ipcRenderer.invoke('studyChat:cancel', args),
+  [studyChatIpcMethods['studyChat:clear']]: () => ipcRenderer.invoke('studyChat:clear'),
+  [studyChatIpcMethods['studyChat:open-citation']]: (args) =>
+    ipcRenderer.invoke('studyChat:open-citation', args),
   getModelAccessStatus: (params) => ipcRenderer.invoke('model:status', params),
   configureModel: (params) => ipcRenderer.invoke('model:configure', params),
   storeModelCredential: (params) => ipcRenderer.invoke('model:credential', params),

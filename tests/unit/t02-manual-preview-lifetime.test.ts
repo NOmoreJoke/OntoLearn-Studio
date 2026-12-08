@@ -328,6 +328,30 @@ function harness(initial = session()) {
     require: (name: string) => {
       if (name === 'react') return hooks
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx }
+      if (name === '../hooks/useOntologySessionConnection') {
+        const hookExports: Record<string, unknown> = {}
+        const hookCode = ts.transpileModule(
+          readFileSync(
+            'apps/desktop/src/renderer/src/hooks/useOntologySessionConnection.ts',
+            'utf8',
+          ),
+          {
+            compilerOptions: {
+              target: ts.ScriptTarget.ES2022,
+              module: ts.ModuleKind.CommonJS,
+            },
+          },
+        ).outputText
+        vm.runInNewContext(hookCode, {
+          exports: hookExports,
+          Error,
+          require: (dep: string) => {
+            if (dep === 'react') return hooks
+            throw new Error(`Unexpected hook dependency: ${dep}`)
+          },
+        })
+        return hookExports
+      }
       if (name === './mainline-facts') return facts
       if (name === './mainline-session') return { sourceIdentity }
       if (name === './mainline-ontology') return { projectOntology }

@@ -103,13 +103,13 @@ Compute the SHA-256 digest of your downloaded installer and compare it against `
 
 ```bash
 # macOS / Linux
-shasum -a 256 OntoLearn.Studio-0.1.0-arm64.dmg
+shasum -a 256 OntoLearn.Studio-0.2.0-arm64.dmg
 cat SHA256SUMS.txt
 ```
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\OntoLearn.Studio.Setup.0.1.0.exe -Algorithm SHA256
+Get-FileHash .\OntoLearn.Studio.Setup.0.2.0.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 

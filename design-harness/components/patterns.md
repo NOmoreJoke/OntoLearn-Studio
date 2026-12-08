@@ -30,11 +30,14 @@ chips:
 6. **全流程概念微实验室与诚实边界（`InteractiveConceptMicroLab`）**：
    - `00 概念与语义实验室` 内所有专业名词微实验统一采用 **POE 三段式交互（预测 Predict → 拨动开关观察 Observe → 实证解释 Explain）** 与实时图谱反馈，且必须显式附带**引擎边界声明条**，清楚区分“教学微推演（含 OWL 7 特征 / LPG 遍历 / Writeback 断路器 / Agent Harness）”与“本机 `01–04` 生产引擎边界（RDFS + 一阶段规则 + pySHACL）”，严禁误导用户以为生产引擎已开放 OWL DL/RL 推理或外部系统写回。
    - **微实验量化口径与并排高亮约束**：`Lab 3` 固定为 `10 项微实验`（OWL 7 大属性特征 + 3 组共 4 项核心公理对照），进度胶囊严格计数 `x / 10`；当两项微实验并排对照呈现（如 `13C` 同屏对照 `Lab 4` 与 `Lab 5（并排对照）`）时，仅主激活实验标签使用实心主色填充，并排对照标签采用描边次级高亮；实时微图谱节点与对比容器须留足内边距严禁边界溢出，且所有节点/徽标字号 `>= 11px`。
-7. **V3 双模态第一性原理工作台模式（`V3StudioShell` + `ColumnAnatomyBoard` + `BiDirectionalSpecEditor` + `ProveItRunner`）**：
-   - **`V3StudioShell`**：顶部 56px 语境条（赛道切换 + 视角切换 `[双模同屏 | 专注业务解剖 | 专注工程师代码]` + 工程包导出 + 右侧参考栏双向收放）+ 五阶认知跃迁步进条（`1 解剖业务表 → 2 立规与推理 → 3 多跳穿透查询 → 4 决策与行动 → 5 智能体护栏`）+ 中央工作区 + 右侧 `320px`（可收起至 `0px`）参考与自动阅卷栏。
-   - **`ColumnAnatomyBoard`**：左侧直接展示原始 CSV 源表列，学习者点选列名即可决定“提炼为业务对象（并指定主键）/ 归入属性 / 升级为关联 Link”，严禁预先塞入与源表脱节的 30 词大杂烩下拉框。
-   - **`BiDirectionalSpecEditor`**：与可视化画布同源双向同步的标准代码编辑器（OWL Turtle / SHACL Turtle / 只读 SPARQL 1.1 / Palantir OSDK TypeScript / Agent Harness YAML），每次点击同步均做语法解析与行号级报错。
-   - **`ProveItRunner`**：每阶内置“痛点碰壁微演示（Break）”与“即时数据试跑反证（Prove）”，直接高亮主键碰撞行、Schema 漂移缺失列、SHACL 违规源行、SPARQL 多跳子图与 Harness 四层拦截轨迹。
+7. **极简协同学习聊天与单一 DeepSeek 接入（`StudyChatPanel` + `DeepSeekConfigCard`）**：
+   - 右侧 `AI 助手` Tab 默认聚焦极简协同学习对话：**未配置 DeepSeek Key 时展示友好离线就绪卡**（绝不阻塞学习）；已配置时提供多轮纯文本/安全 Markdown 对话气泡、一键「联网查询」开关、默认关闭的「带上当前学习主题」复选框（仅传公开课程/微实验标题，严禁传项目数据）、折叠引用来源列表（外链统一经主进程 `https://` 白名单校验）及单行轻量耗时/Token 回执。
+   - **物理零越权红线**：协同学习对话通道不挂载任何本地项目读写、Diff 或 `ChangeSet` 工具；全局设置中的 `DeepSeekConfigCard` 仅暴露 DeepSeek API Key 输入、连通测试与清除按钮。
+8. **V3 第一性原理双模态工作台模式（`V3StudioShell` + `ColumnAnatomyBoard` + `BiDirectionalSpecEditor` + `ProveItRunner`）**：
+   - **`V3StudioShell`**：顶部语境条（品牌导览入口 + 3 轨道切换 + 实时进度胶囊 + 导入表格 / 导出交付包 / 新手词典开关）+ 五步平实中文步进条 + 中央工作区 + 可收放的随行新手词典抽屉（桌面右侧栏 / 移动底部抽屉）。
+   - **`ColumnAnatomyBoard`**：直接展示原始业务表列，学习者点选列名即可决定“唯一身份证 / 自身特征 / 连向另一件事物的线 / 拆出新对象”，严禁预先塞入与源表脱节的 30 词大杂烩下拉框。
+   - **`BiDirectionalSpecEditor`**：渐进揭露折叠区内的标准工程存档编辑器（`ontology.ttl` / `shapes.shacl.ttl` / `competency-query.rq` / `actions.osdk.ts` / `agent-harness.yaml`），支持行号级语法检验与实时同步。
+   - **`ProveItRunner`**：每一步内置“踩坑对比演示”与“即时数据试跑反证”，直接高亮主键碰撞行、列名漂移缺失列、入库体检违规源行、多跳追查链与 AI 四道安检门拦截轨迹。
 
 ## Why it holds
 
@@ -46,6 +49,7 @@ chips:
 
 ## Where it's used
 
-- `design/prototypes/OntoLearn-Studio-Prototype-v2.pen`（`Component / AppShell`、`11 V2*`、`12 W7*` 与 `13 W9*` `13A`–`13E` 标杆画板）
+- `design/prototypes/OntoLearn-Studio-Prototype-v2.pen`（`Component / AppShell`、`11 V2*`、`12 W7*`、`13 W9*` `13A`–`13E` 与 `14 W10*` 标杆画板）
 - `apps/desktop/src/renderer/src/shell/`（`W6-1` / `W6-2` 创建）
 - `apps/desktop/src/renderer/src/learning/purple-book/` 与 `apps/desktop/src/renderer/src/foundation/labs/`（`W9` 创建）
+- `apps/desktop/src/renderer/src/study-chat/`（`W10` 规划）

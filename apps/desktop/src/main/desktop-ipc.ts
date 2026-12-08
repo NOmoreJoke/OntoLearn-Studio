@@ -13,6 +13,7 @@ import {
   type DesktopIpcMap,
   type MainlineProjectBridge,
   type QueryConsumerBridge,
+  type StudyChatIpcMap,
 } from '@ontolearn/contracts'
 import type { EngineSupervisor, MainlineReplyReceiver, MainlineReplyReceipt } from './engine'
 import type { TaskService } from './task-service'
@@ -20,6 +21,8 @@ import type { LibraryLocationService } from './library-location-service'
 import { validateModelParams } from '@ontolearn/contracts/v2'
 import { registerAgentIpc } from './agent/agent-ipc'
 import type { AgentHostComposition } from './agent/host-composition'
+import { registerStudyChatIpc } from './study-chat/study-chat-ipc'
+import type { StudyChatService } from './study-chat/study-chat-service'
 import { unavailableModelStatus, type ModelGatewayService } from './model-gateway/model-service'
 
 export type DesktopIpcDependencies = {
@@ -51,6 +54,7 @@ export type DesktopIpcDependencies = {
         Partial<Pick<AgentHostComposition, 'observeDraftPreview' | 'observeDraftConfirmation'>>)
     | undefined
   getModels?: () => Pick<ModelGatewayService, 'handle'> | undefined
+  getStudyChat?: () => StudyChatService | undefined
 }
 
 /** Register the production named routes. Trust is checked before any downstream call. */
@@ -64,6 +68,7 @@ export function registerDesktopIpc({
   library,
   getModels,
   getAgent,
+  getStudyChat,
 }: DesktopIpcDependencies): void {
   const permission = () => ({
     ok: false as const,
@@ -106,6 +111,11 @@ export function registerDesktopIpc({
     switching: () => !!library?.switching,
     blocked: () => !!(projects?.managementBlocked || projects?.restoreBlocked),
   })
+  registerStudyChatIpc({
+    ipcMain,
+    trusted,
+    getStudyChat: () => (library?.switching ? undefined : getStudyChat?.()),
+  })
 
   const wave4Channels = {
     'project:mapping-source-select': true,
@@ -133,9 +143,10 @@ export function registerDesktopIpc({
     'project:transfer-package-import': true,
     'project:transfer-report-prepare': true,
     'project:transfer-report-export': true,
+    'project:exportMarkdownReport': true,
     'project:transfer-select': true,
   } as const satisfies Partial<Record<DesktopIpcChannel, boolean>>
-  const handlers: Omit<DesktopIpcHandlers, keyof AgentIpcMap> = {
+  const handlers: Omit<DesktopIpcHandlers, keyof AgentIpcMap | keyof StudyChatIpcMap> = {
     'project:mapping-source-select': (args) =>
       projects?.selectMappingSource(args) ?? Promise.resolve(permission()),
     'project:mapping-preview': (args) =>
@@ -186,6 +197,8 @@ export function registerDesktopIpc({
       projects?.prepareProjectHtmlReport(args) ?? Promise.resolve(permission()),
     'project:transfer-report-export': (args) =>
       projects?.exportProjectHtmlReport(args) ?? Promise.resolve(permission()),
+    'project:exportMarkdownReport': (args) =>
+      projects?.exportProjectMarkdownReport(args) ?? Promise.resolve(permission()),
     'project:transfer-select': (args) =>
       projects?.selectTransferFile(args) ?? Promise.resolve(permission()),
     'project:ontology-export': () =>
@@ -492,6 +505,7 @@ export function registerDesktopIpc({
   register('project:transfer-package-import', handlers['project:transfer-package-import'])
   register('project:transfer-report-prepare', handlers['project:transfer-report-prepare'])
   register('project:transfer-report-export', handlers['project:transfer-report-export'])
+  register('project:exportMarkdownReport', handlers['project:exportMarkdownReport'])
   register('project:transfer-select', handlers['project:transfer-select'])
   register('project:ontology-export', handlers['project:ontology-export'])
   register('project:ontology-import-check', handlers['project:ontology-import-check'])

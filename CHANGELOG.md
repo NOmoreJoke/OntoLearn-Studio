@@ -17,7 +17,8 @@
   - 新增 `Lab 4`（OWA/CWA & SHACL & Schema 漂移）、`Lab 5`（Action 幂等 / 副作用级联断路器 / Writeback 权衡）与 `Lab 6`（Agent Harness 概念/规则/SOP/白名单四层护栏沙箱）。
 - **`01–08` 真实工作台协同增强与课程资产升级（`offline-course-3` & `glossary-3`）**：
   - 工作台主区顶部新增 **`StageQuadrantPill`**（本关四象坐标胶囊）与可折叠 1 分钟 **`TaskPrimerCard`**（先导概念卡与离线自评），右侧 `AI 助手` 嵌入 **`Agent Harness` 透明护栏状态条**。
-  - 课程包升版至 `offline-course-3`（7 个任务挂载 10 份阅读，严格通过反泄题校验）与 `glossary-3`（39 词条含 22 项四社区 `crossParadigm` 对照），保持历史 `offline-course-2` attempt 只读兼容。
+  - 课程包升版至 `offline-course-3`（7 个任务挂载 10 份阅读，严格通过反泄题校验）与 `glossary-3`（39 词条含 33 项四社区 `crossParadigm` 对照），保持历史 `offline-course-2` attempt 只读兼容。
+- **社区门面文档与模板完善（PR #41）**：上线双语 `README.md` / `README.en.md`、`CONTRIBUTING.md`、`SECURITY.md`、仓内文档索引 `docs/README.md` 及 GitHub Issue/PR 模板。
 - **验证与门禁扩展**：新增 `fast-check` 微推演与决策树属性测试、Python `v3` 基线反泄题与回放测试，以及 `1440×900` / `390×844` 双视口 Electron E2E 全链路校验。
 
 ### 修复与安全加固（Fixed & Hardened）

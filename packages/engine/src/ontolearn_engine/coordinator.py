@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import queue
+import select
 import signal
 import sqlite3
 import sys
@@ -36,6 +37,9 @@ from ontolearn_engine.worker import (
     query_transport_limits,
     worker_owner_arguments,
 )
+
+_OS_NAME = os.name
+_REAL_OS_READ = os.read
 
 TERMINAL = {"succeeded", "failed", "cancelled"}
 # The frame-transport semantic worker path serves all three read capabilities;
@@ -1217,12 +1221,23 @@ async def serve(
     def read() -> None:
         reader = JsonlReader()
         reader_state["readerCreated"] = True
+        use_select = _OS_NAME == "posix" and os.read is _REAL_OS_READ
         try:
             while not stopped.is_set():
                 # The daemon may still be blocked when a session-fatal request
-                # closes the transport. Raw fd reads hold no BufferedReader lock
-                # that could abort interpreter shutdown; normal cleanup still runs.
-                chunk = os.read(sys.stdin.fileno(), 16384)
+                # closes the transport. On POSIX we poll with a short select()
+                # timeout so shutdown wakes within <=50ms without closing stdin;
+                # non-POSIX or synthetic test file descriptors fall back to raw os.read().
+                fd = sys.stdin.fileno()
+                if use_select:
+                    try:
+                        readable, _, _ = select.select([fd], [], [], 0.05)
+                    except (OSError, ValueError):
+                        use_select = False
+                    else:
+                        if not readable:
+                            continue
+                chunk = os.read(fd, 16384)
                 if not chunk:
                     reader.finish()
                     break
@@ -1409,8 +1424,14 @@ async def serve(
         if store is not None:
             store._scenario_cancel_poll = None
         if thread is not None:
-            # is_alive is a bounded observation, not a join or permission to
-            # close user stdin. An OS read may remain blocked until process exit.
+            # Wait briefly for a waking POSIX reader thread to exit cleanly before
+            # sampling threadAlive; blocked non-waking test/OS reads still fall out
+            # after the bounded timeout without closing user stdin.
+            try:
+                if thread.is_alive():
+                    thread.join(timeout=0.25)
+            except RuntimeError:
+                pass
             try:
                 reader_state["threadStarted"] |= getattr(thread, "ident", None) is not None
                 reader_state["threadAlive"] = thread.is_alive()

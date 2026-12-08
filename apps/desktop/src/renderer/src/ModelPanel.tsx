@@ -276,7 +276,7 @@ export function ModelPanel({
     setGrantId(value.authorization.state === 'reusable' ? value.authorization.grantId : undefined)
   }
   return (
-    <section id="model-settings" className="model-panel" aria-labelledby="model-title">
+    <section className="model-panel" aria-labelledby="model-title">
       <div className="model-heading">
         <div>
           <h2 id="model-title">模型设置与结果解释</h2>
