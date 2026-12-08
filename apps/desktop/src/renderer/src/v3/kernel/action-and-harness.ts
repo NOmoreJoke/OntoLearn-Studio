@@ -1,3 +1,4 @@
+import { parseStrictFiniteNumber } from './rdf-turtle'
 import type {
   ActionTypeSpec,
   AgentHarnessSpec,
@@ -16,24 +17,6 @@ import type {
 } from './types'
 
 const BLOCKED_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
-
-function parseStrictFiniteNumber(raw: unknown): number | null {
-  if (typeof raw === 'number') {
-    if (!Number.isFinite(raw)) return null
-    return Object.is(raw, -0) ? 0 : raw
-  }
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim()
-    if (!trimmed) return null
-    if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
-      return null
-    }
-    const n = Number(trimmed)
-    if (!Number.isFinite(n)) return null
-    return Object.is(n, -0) ? 0 : n
-  }
-  return null
-}
 
 function readSafeOwnProp(obj: unknown, key: string): { present: boolean; value: unknown } {
   if (!obj || typeof obj !== 'object' || BLOCKED_PATH_SEGMENTS.has(key)) {
@@ -656,7 +639,11 @@ function isRuleViolatedAtSkillIndex(
     return (rule.type === 'MUST_NOT' && matched) || (rule.type === 'MUST' && !matched)
   }
 
-  if (rule.op === 'ne' && !left.present && (isRequiredSkillParam || rule.type === 'MUST_NOT')) {
+  if (
+    rule.op === 'ne' &&
+    ((!left.present && (isRequiredSkillParam || rule.type === 'MUST_NOT')) ||
+      (rule.compareToFieldPath && !right.present && rule.type === 'MUST_NOT'))
+  ) {
     return true
   }
 
@@ -707,8 +694,8 @@ function isRuleViolated(
     rule.fieldPath.startsWith('proposal.firstSkillInput.') ||
     Boolean(rule.compareToFieldPath?.startsWith('proposal.firstSkillInput.'))
   if (usesSkillInput && (!proposal.skillCalls || proposal.skillCalls.length === 0)) {
-    // Fail-closed: MUST_NOT or MUST rules referencing skill inputs cannot be bypassed via skillCalls: []
-    return rule.type === 'MUST_NOT' || rule.type === 'MUST'
+    // Fail-closed: MUST_NOT/MUST rules referencing skill inputs cannot be bypassed via skillCalls: []
+    return rule.type !== 'MAY'
   }
   if (!usesSkillInput || proposal.skillCalls.length <= 1) {
     return isRuleViolatedAtSkillIndex(rule, proposal, skillMap, 0)

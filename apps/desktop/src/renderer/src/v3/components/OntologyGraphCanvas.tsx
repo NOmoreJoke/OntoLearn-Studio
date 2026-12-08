@@ -3,8 +3,7 @@ import { RDF_TYPE } from '../kernel/rdf-turtle'
 import type { OntologyBlueprint, RdfTriple, ShaclViolation } from '../kernel/types'
 
 export type GraphViewMode = 'chain' | 'schema' | 'instance'
-export type GraphDiagramKind =
-  'auto' | 'tea-chain' | 'tea-guard' | 'jinshiyuan-chain' | 'custom-chain' | 'custom-guard'
+export type GraphDiagramKind = 'auto' | 'tea-chain' | 'tea-guard' | 'custom-chain' | 'custom-guard'
 
 interface OntologyGraphCanvasProps {
   blueprint: OntologyBlueprint
@@ -567,7 +566,7 @@ export function OntologyGraphCanvas({
               ))}
             </div>
             <div className="v3-muted-text">
-              {resolvedDiagramKind === 'jinshiyuan-chain' || blueprint.namespacePrefix === 'jsy'
+              {blueprint.namespacePrefix === 'jsy'
                 ? '效果验证：把 6 张台账通过唯一编号连成线，真实连线与待补全连线一目了然。'
                 : resolvedDiagramKind === 'custom-chain'
                   ? '效果验证：自由导入的业务表格已拆解成独立对象卡片与关系连线，后续校验与追查都基于这张图进行。'

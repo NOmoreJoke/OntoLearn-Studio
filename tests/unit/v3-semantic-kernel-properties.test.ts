@@ -625,6 +625,18 @@ describe('V3 semantic kernel extreme edge cases', () => {
         propertyBindings: [],
         linkBindings: [],
       },
+      // Second mapping on same table & same physical row -> MUST deduplicate (no false self-collision)
+      {
+        id: 'm-dup-same-row-extra',
+        sourceTableId: 'cross_table_a',
+        targetClassLocal: 'Dup',
+        primaryKeyColumn: 'pk',
+        uriTemplate: 'biz:Dup_{pk}',
+        propertyBindings: [
+          { column: 'label', propertyLocal: 'dupLabel', datatype: 'string', emptyPolicy: 'omit' },
+        ],
+        linkBindings: [],
+      },
     ]
 
     const hyd = hydrateTablesToGraph(tables, bp, mappings)
@@ -641,6 +653,14 @@ describe('V3 semantic kernel extreme edge cases', () => {
     ).toBe(true)
     expect(hyd.identityCollisions.some((c) => c.tableId === 'identical_dups')).toBe(true)
     expect(hyd.identityCollisions.some((c) => c.pkValue === 'X1')).toBe(true)
+
+    // Two mappings targeting same class + PK on the EXACT SAME single table row must produce 0 collisions
+    const sameRowHyd = hydrateTablesToGraph(
+      [tables[2]!], // cross_table_a (only 1 row X1)
+      bp,
+      [mappings[3]!, mappings[5]!],
+    )
+    expect(sameRowHyd.identityCollisions).toHaveLength(0)
     expect(hyd.schemaDriftIssues).toEqual([
       {
         mappingId: 'm-store',
@@ -1190,6 +1210,36 @@ describe('V3 semantic kernel extreme edge cases', () => {
       ],
     }
     expect(evaluateProposalWithHarness(mustNotNeSpec, baseProposal).verdict).toBe('BLOCK')
+
+    // Missing compareToFieldPath under MUST_NOT + op:'ne' fails closed
+    const mustNotCompareNeSpec: AgentHarnessSpec = {
+      ...cleanSpec,
+      rules: [
+        {
+          id: 'R-MUST-NOT-CMP-NE',
+          type: 'MUST_NOT',
+          description: 'ticketId != expectedId (missing)',
+          fieldPath: 'proposal.firstSkillInput.ticketId',
+          op: 'ne',
+          compareToFieldPath: 'context.expectedId',
+          action: 'BLOCK',
+          message: 'missing compareToFieldPath blocked',
+        },
+      ],
+    }
+    expect(evaluateProposalWithHarness(mustNotCompareNeSpec, baseProposal).verdict).toBe('BLOCK')
+
+    // Trailing-dot numeric "5." is parsed consistently in Action rules too
+    expect(
+      evaluateProposalWithHarness(cleanSpec, {
+        ...baseProposal,
+        proposal: {
+          ...baseProposal.proposal,
+          skillCalls: [{ name: 'commit_ticket', input: { ticketId: 'T1', amount: '5.' } }],
+          contextData: { paidAmount: '5.' },
+        },
+      }).verdict,
+    ).toBe('ALLOW')
 
     // Multi-skillCall bypass attempt: benign read_ticket FIRST, oversized commit_ticket SECOND -> MUST BLOCK!
     const multiCallBypass = evaluateProposalWithHarness(cleanSpec, {

@@ -220,6 +220,7 @@ export function hydrateTablesToGraph(
       pkColumn: string
       pkValue: string
       rowIndices: number[]
+      seenRowRefs: Set<string>
       rowRefsLabel: string[]
       fieldValues: Map<string, Set<string>>
     }
@@ -282,6 +283,7 @@ export function hydrateTablesToGraph(
         instanceRowIndex[subjectIri] = rowRef
       }
 
+      const refKey = `${table.id}#${rowNumber}`
       let tracker = seenSubjects.get(subjectIri)
       if (!tracker) {
         tracker = {
@@ -291,13 +293,15 @@ export function hydrateTablesToGraph(
           pkColumn: mapping.primaryKeyColumn,
           pkValue: pkRaw,
           rowIndices: [rowNumber],
-          rowRefsLabel: [`${table.id}#${rowNumber}`],
+          seenRowRefs: new Set([refKey]),
+          rowRefsLabel: [refKey],
           fieldValues: new Map(),
         }
         seenSubjects.set(subjectIri, tracker)
-      } else {
+      } else if (!tracker.seenRowRefs.has(refKey)) {
+        tracker.seenRowRefs.add(refKey)
         tracker.rowIndices.push(rowNumber)
-        tracker.rowRefsLabel.push(`${table.id}#${rowNumber}`)
+        tracker.rowRefsLabel.push(refKey)
       }
 
       // Record all table columns (including unbound columns and empty values) for collision detection

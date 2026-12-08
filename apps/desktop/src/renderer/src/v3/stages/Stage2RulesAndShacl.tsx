@@ -30,7 +30,6 @@ interface Stage2RulesAndShaclProps {
   stagePassed: boolean
   onUpdateShaclShapes: (next: readonly ShaclShapeSpec[], label: string) => void
   onUpdateDerivationRules: (next: readonly DerivationRuleSpec[], label: string) => void
-  onVerifyStage2?: () => void
   onNextStage: () => void
 }
 
@@ -131,7 +130,6 @@ export function Stage2RulesAndShacl({
   stagePassed,
   onUpdateShaclShapes,
   onUpdateDerivationRules,
-  onVerifyStage2,
   onNextStage,
 }: Stage2RulesAndShaclProps): JSX.Element {
   const generatedShaclTtl = useMemo(
@@ -159,7 +157,6 @@ export function Stage2RulesAndShacl({
   const handleToggleRule = (ruleId: string): void => {
     const next = derivationRules.map((r) => (r.id === ruleId ? { ...r, enabled: !r.enabled } : r))
     onUpdateDerivationRules(next, `切换自动贴标规则 ${ruleId}`)
-    onVerifyStage2?.()
   }
 
   const handleRemoveConstraint = (shapeId: string, constraintId: string): void => {
@@ -171,7 +168,6 @@ export function Stage2RulesAndShacl({
       )
       .filter((s) => s.constraints.length > 0)
     onUpdateShaclShapes(next, `移除入库体检规则 ${constraintId}`)
-    onVerifyStage2?.()
   }
 
   const handleAddShaclConstraint = (): void => {
@@ -204,7 +200,6 @@ export function Stage2RulesAndShacl({
           },
         ]
     onUpdateShaclShapes(nextShapes, `新增体检规则 ${targetClassLocal}.${pathLocal}`)
-    onVerifyStage2?.()
     setNewShapePropPath('')
     setNewShapeMessage('')
     setNewShapePattern('')
@@ -225,7 +220,6 @@ export function Stage2RulesAndShacl({
       text: `已同步并启用 ${parsed.shapes.length} 组入库体检规则`,
     })
     onUpdateShaclShapes(parsed.shapes, '从 .shacl.ttl 档案更新体检规则')
-    onVerifyStage2?.()
   }
 
   const proofItems = useMemo(
@@ -275,10 +269,7 @@ export function Stage2RulesAndShacl({
                 type="button"
                 className={`v3-btn-secondary ${useStressDataset ? 'is-active' : ''}`}
                 data-testid="stage2-toggle-stress-btn"
-                onClick={() => {
-                  onToggleStressDataset(!useStressDataset)
-                  onVerifyStage2?.()
-                }}
+                onClick={() => onToggleStressDataset(!useStressDataset)}
               >
                 {useStressDataset ? '切回正常数据' : '含异常演练数据包'}
               </button>
@@ -313,10 +304,7 @@ export function Stage2RulesAndShacl({
               type="button"
               className="v3-btn-secondary"
               data-testid="stage2-fix-drift-btn"
-              onClick={() => {
-                onFixSchemaDrift()
-                onVerifyStage2?.()
-              }}
+              onClick={onFixSchemaDrift}
             >
               一键对齐到「新店铺代码」
             </button>
@@ -633,10 +621,7 @@ export function Stage2RulesAndShacl({
                 type="button"
                 className="v3-btn-primary"
                 data-testid="stage2-next-btn"
-                onClick={() => {
-                  onVerifyStage2?.()
-                  onNextStage()
-                }}
+                onClick={onNextStage}
               >
                 <span>进入第 3 步：顺藤摸瓜查真相</span>
                 <V3Icon name="arrow-right" size={14} />
@@ -654,10 +639,7 @@ export function Stage2RulesAndShacl({
               type="button"
               className="v3-btn-primary"
               data-testid="stage2-next-btn"
-              onClick={() => {
-                onVerifyStage2?.()
-                onNextStage()
-              }}
+              onClick={onNextStage}
             >
               <span>进入第 3 步：顺藤摸瓜查真相</span>
               <V3Icon name="arrow-right" size={14} />

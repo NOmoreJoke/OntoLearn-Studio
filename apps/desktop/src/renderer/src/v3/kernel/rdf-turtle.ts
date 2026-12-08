@@ -50,6 +50,24 @@ function fnv1aHex(input: string): string {
   return hash.toString(16).padStart(8, '0')
 }
 
+export function parseStrictFiniteNumber(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return null
+    return Object.is(raw, -0) ? 0 : raw
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) return null
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
+      return null
+    }
+    const num = Number(trimmed)
+    if (!Number.isFinite(num)) return null
+    return Object.is(num, -0) ? 0 : num
+  }
+  return null
+}
+
 export function xsdIri(datatype: XsdDatatype): string {
   return `${XSD_NS}${datatype}`
 }

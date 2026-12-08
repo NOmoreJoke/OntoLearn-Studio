@@ -391,6 +391,7 @@ test('V3 first-principles studio: all 10 Round-2 screens, edge cases & responsiv
       '[data-testid="exam-nickname-alert"]',
       '[data-testid="exam-trace-diagram"]',
       '[data-testid="exam-scorecard"]',
+      '[data-testid="v3-graph-canvas"]',
     ]) {
       const regionText = await page.locator(selector).innerText()
       for (const token of leakedExamTokens) {
@@ -435,9 +436,25 @@ test('V3 first-principles studio: all 10 Round-2 screens, edge cases & responsiv
     await expect(page.getByTestId('v3-rubric-summary')).toContainText('进行中')
     await expect(page.getByTestId('exam-scorecard')).not.toContainText('4 / 4 项全部达成')
 
-    // Step through Stage 2 -> Stage 3 (run queries) -> Stage 4 -> Stage 5 (run proposal)
+    // Step through Stage 2: clicking next alone MUST NOT complete jsy-2
     await page.getByTestId('stage1-next-btn').click()
     await expect(page.getByTestId('stage-2-rules-shacl')).toBeVisible()
+    await page.getByTestId('stage2-next-btn').click()
+    await expect(page.getByTestId('stage-3-sparql')).toBeVisible()
+    await expect(page.getByTestId('exam-scorecard')).toContainText(
+      '请前往第 2 步完成入库体检与异常标红核验',
+    )
+    await expect(page.getByTestId('v3-rubric-summary')).toContainText('进行中')
+
+    // Return to Stage 2 & perform a real SHACL verification action
+    await page.getByTestId('step-stage-2-rules-shacl').click()
+    await expect(page.getByTestId('stage-2-rules-shacl')).toBeVisible()
+    await page.getByTestId('stage2-archive-toggle').click()
+    await page.getByTestId('stage2-apply-shacl-ttl-btn').click()
+    await expect(page.getByTestId('stage2-shacl-feedback')).toContainText('已同步')
+    await expect(page.getByTestId('exam-scorecard')).toContainText(
+      '入库体检精准拦下空瓶码(✓)与负积分(✓)异常记录',
+    )
     await page.getByTestId('stage2-next-btn').click()
     await expect(page.getByTestId('stage-3-sparql')).toBeVisible()
 

@@ -995,7 +995,6 @@ export function V3StudioApp(): JSX.Element {
                     commitState((prev) => ({
                       ...prev,
                       useStressDataset: useStress,
-                      stage2Verified: true,
                     }))
                   }
                   schemaDriftInjected={current.schemaDriftInjected}
@@ -1003,7 +1002,6 @@ export function V3StudioApp(): JSX.Element {
                     commitState((prev) => ({
                       ...prev,
                       schemaDriftInjected: injected,
-                      stage2Verified: true,
                       mappings: !injected
                         ? prev.mappings.map((m) =>
                             m.sourceTableId === 'orders_wide'
@@ -1023,7 +1021,6 @@ export function V3StudioApp(): JSX.Element {
                       ? () =>
                           commitState((prev) => ({
                             ...prev,
-                            stage2Verified: true,
                             mappings: prev.mappings.map((m) =>
                               m.sourceTableId === 'orders_wide'
                                 ? {
@@ -1056,13 +1053,7 @@ export function V3StudioApp(): JSX.Element {
                       stage2Verified: true,
                     }))
                   }
-                  onVerifyStage2={() =>
-                    updatePresentNoHistory((prev) => ({ ...prev, stage2Verified: true }))
-                  }
-                  onNextStage={() => {
-                    updatePresentNoHistory((prev) => ({ ...prev, stage2Verified: true }))
-                    setActiveStage('stage-3-sparql')
-                  }}
+                  onNextStage={() => setActiveStage('stage-3-sparql')}
                 />
               ) : null}
 

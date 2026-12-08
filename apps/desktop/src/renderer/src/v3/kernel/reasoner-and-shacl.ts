@@ -12,6 +12,7 @@ import {
   escapeTurtleString,
   normalizeNamespaceUri,
   parseKnownXsdDatatype,
+  parseStrictFiniteNumber,
   parseTurtleToTriples,
   resolveTermIri,
   sanitizeLocalIdentifier,
@@ -54,17 +55,6 @@ const SUPPORTED_SHACL_PREDICATES = new Set([
   `${SHACL_NS}severity`,
   `${SHACL_NS}nodeKind`,
 ])
-
-function parseStrictFiniteNumber(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
-    return null
-  }
-  const num = Number(trimmed)
-  if (!Number.isFinite(num)) return null
-  return Object.is(num, -0) ? 0 : num
-}
 
 function isValidXsdDateTime(raw: string): boolean {
   const m =

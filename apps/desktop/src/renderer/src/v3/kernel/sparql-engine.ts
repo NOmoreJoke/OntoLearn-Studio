@@ -1,4 +1,4 @@
-import { RDF_TYPE } from './rdf-turtle'
+import { RDF_TYPE, parseStrictFiniteNumber } from './rdf-turtle'
 import { tripleKey } from './table-hydrator'
 import type { RdfTerm, RdfTriple, SparqlExecutionResult } from './types'
 
@@ -133,17 +133,6 @@ function stripSparqlCommentsAndMaskForGuard(raw: string): {
   }
 }
 
-function parseStrictFiniteNumber(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!trimmed) return null
-  if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(trimmed)) {
-    return null
-  }
-  const n = Number(trimmed)
-  if (!Number.isFinite(n)) return null
-  return Object.is(n, -0) ? 0 : n
-}
-
 function termToDisplay(
   term: RdfTerm | undefined,
   prefixes: Readonly<Record<string, string>>,
@@ -189,7 +178,7 @@ function resolveSparqlTerm(
       return { kind: 'term', term: { kind: 'literal', value: val, lang, datatype } }
     }
   }
-  if (/^-?\d+(?:\.\d+)?$/.test(token)) {
+  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(token)) {
     return { kind: 'term', term: { kind: 'literal', value: token } }
   }
   if (token === 'true' || token === 'false') {
