@@ -268,16 +268,7 @@ def _competency_questions(state):
     return questions
 
 
-def _result_status(store, result_id, job_state):
-    """Fixed literal lookups; every variable binds through a parameter."""
-    is_current = (
-        store._db.execute("SELECT 1 FROM job_current WHERE result=?", (result_id,)).fetchone()
-        is not None
-    )
-    stale_row = store._db.execute(
-        "SELECT stale FROM result_state WHERE result=?", (result_id,)
-    ).fetchone()
-    stale = bool(stale_row and stale_row[0])
+def _result_status(job_state, stale, is_current):
     if job_state == "failed":
         return "failed", "执行失败"
     if job_state == "cancelled":
@@ -289,56 +280,80 @@ def _result_status(store, result_id, job_state):
     return "historical", "历史结果"
 
 
-def _semantic_results(store, internal):
-    """Project real persisted query/validation job results with staleness.
-
-    Bounded plain lookups only: the project's result ids, then their job
-    projection rows, then their owning job DTOs. Nothing is interpolated into
-    a statement; identifiers always bind through parameters.
-    """
-    query_rows, validation_rows = [], []
-    # W4-13: the scan cap lives in the SQL itself with a deterministic order,
-    # never in a post-fetchall Python slice.
-    ids = [
-        row[0]
-        for row in store._db.execute(
-            "SELECT id FROM results WHERE project=? ORDER BY rowid LIMIT ?",
-            (internal, RESULT_SCAN_CAP),
-        ).fetchall()
-    ]
-    for result_id in ids:
-        meta = store._db.execute(
-            "SELECT job, projection FROM job_results WHERE id=?", (result_id,)
-        ).fetchone()
-        if meta is None:
-            continue
-        job_row = store._db.execute("SELECT dto FROM jobs WHERE id=?", (meta["job"],)).fetchone()
-        if job_row is None:
+def _report_entries(store, internal):
+    # W4-13: cap before joining. Even missing jobs consume a slot. Read
+    # jr.job as before so malformed SQLite TEXT still raises on decoding.
+    rows = store._db.execute(
+        """
+        SELECT w.seq, w.id, jr.job, jr.projection, j.dto
+        FROM (
+            SELECT rowid AS seq, id FROM results WHERE project=? ORDER BY rowid LIMIT ?
+        ) w
+        LEFT JOIN job_results jr ON jr.id=w.id
+        LEFT JOIN jobs j ON j.id=jr.job
+        ORDER BY w.seq
+        """,
+        (internal, RESULT_SCAN_CAP),
+    )
+    entries = {}
+    for row in rows:
+        if row["dto"] is None:
             continue
         try:
-            dto = json.loads(job_row["dto"])
-            projection = json.loads(meta["projection"])
+            dto = json.loads(row["dto"])
+            projection = json.loads(row["projection"])
         except (ValueError, TypeError):
             continue
         capability = dto.get("capability")
         if capability not in ("query.execute", "validation.execute"):
             continue
-        status, note = _result_status(store, result_id, dto.get("state"))
         entry = {
-            "resultId": result_id,
+            "resultId": row["id"],
             "inputRevision": projection.get("inputProjectRevision", 0),
             "semanticsVersion": str(
                 (dto.get("implementation") or {}).get("executionSemanticsVersion", "changeset-v1")
             ),
             "scope": str(dto.get("input", {}).get("scope", "asserted")),
-            "status": status,
-            "statusNote": note,
-            "summary": str(projection.get("summary", ""))[:16384],
         }
-        if capability == "query.execute":
-            query_rows.append(entry)
-        else:
-            validation_rows.append(entry)
+        summary = str(projection.get("summary", ""))[:16384]
+        entries[row["seq"]] = capability, dto.get("state"), entry, summary
+    return entries
+
+
+def _semantic_results(store, internal):
+    """Read the result window and qualifying statuses in one snapshot."""
+    query_rows, validation_rows = [], []
+    with store._read():
+        entries = _report_entries(store, internal)
+        if not entries:
+            return query_rows, validation_rows
+        # Bind at most RESULT_SCAN_CAP integer rowids. Only read stale for
+        # reportable jobs. Multiple current pointers must not duplicate a row.
+        statuses = store._db.execute(
+            """
+            WITH selected AS (
+                SELECT rowid AS seq, id FROM results
+                WHERE rowid IN (SELECT value FROM json_each(?))
+            )
+            SELECT r.seq, s.stale,
+                   r.id IN (
+                       SELECT c.result FROM job_current c JOIN selected x ON x.id=c.result
+                   ) AS is_current
+            FROM selected r LEFT JOIN result_state s ON s.result=r.id
+            ORDER BY r.seq
+            """,
+            (json.dumps(list(entries)),),
+        )
+        for row in statuses:
+            capability, state, entry, summary = entries[row["seq"]]
+            entry["status"], entry["statusNote"] = _result_status(
+                state, row["stale"], row["is_current"]
+            )
+            entry["summary"] = summary
+            if capability == "query.execute":
+                query_rows.append(entry)
+            else:
+                validation_rows.append(entry)
     return query_rows, validation_rows
 
 
