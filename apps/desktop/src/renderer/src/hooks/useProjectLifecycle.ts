@@ -658,8 +658,10 @@ export function useProjectLifecycle({
         setProjectNotice('项目已创建，但打开失败。可刷新项目列表后重新打开。')
         setProjectError(opened.error)
       }
-      const listed = await bridge.getProjectCatalog({ pageSize: 64, cursor: null })
-      if (listed.ok) setCatalog(listed.data)
+      if (!management) {
+        const listed = await bridge.getProjectCatalog({ pageSize: 64, cursor: null })
+        if (listed.ok) setCatalog(listed.data)
+      }
       await management?.refresh()
       if (opened.ok) {
         const tail = (async () => {
