@@ -210,9 +210,10 @@ def _quality_operation_id(operation_id, suffix):
 def _prepare_batches(store, project):
     """Index every persisted quality.prepare.batch.v1 manifest by operation id."""
     batches = {}
+    # Scan every row newest first, without holding unrelated job payloads in memory.
     for row in store._db.execute(
         "SELECT payload FROM job_blobs WHERE project=? ORDER BY rowid DESC", (project,)
-    ).fetchall():
+    ):
         payload = row["payload"]
         if not isinstance(payload, str) or "quality.prepare.batch.v1" not in payload:
             continue
