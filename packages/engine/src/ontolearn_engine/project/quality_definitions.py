@@ -363,12 +363,14 @@ def _validation_view(store, project, internal, state):
         for identity, payload in _formal_definitions(state, "constraint")
         if payload.get("enabled")
     }
-    anchor_state = store._project_snapshot(anchor_snapshot, internal)["state"]
+    anchor_input = store._project_snapshot(anchor_snapshot, internal)
+    anchor_revision = anchor_input["projectRevision"]
     enabled_at_anchor = {
         identity
-        for identity, payload in _formal_definitions(anchor_state, "constraint")
+        for identity, payload in _formal_definitions(anchor_input["state"], "constraint")
         if payload.get("enabled")
     }
+    del anchor_input  # Release the full snapshot before reading individual results.
     required_ids = enabled_now | enabled_at_anchor | planned_ids
     latest_jobs = {item["definitionId"]: item["job"] for item in cohort}
     checked_views = {}
@@ -486,9 +488,7 @@ def _validation_view(store, project, internal, state):
         "findings": [
             finding for cid in sorted(checked_views) for finding in checked_views[cid]["findings"]
         ],
-        "inputProjectRevision": store._project_snapshot(anchor_snapshot, internal)[
-            "projectRevision"
-        ],
+        "inputProjectRevision": anchor_revision,
         "checkedConstraintIds": sorted(checked_views),
         "unverifiedConstraintIds": sorted(unverified_ids),
         "failedConstraintIds": sorted(failed_ids),

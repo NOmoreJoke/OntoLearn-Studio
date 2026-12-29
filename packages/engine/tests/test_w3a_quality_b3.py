@@ -22,6 +22,7 @@ from ontolearn_engine.coordinator import _JOB_READY, Coordinator
 from ontolearn_engine.job_store import JobStore, payload_from_rows
 from ontolearn_engine.learning.baselines import read_json
 from ontolearn_engine.project.mainline import READ_LIMITS
+from ontolearn_engine.project.quality_definitions import _quality_state
 from ontolearn_engine.quality.definitions import (
     DefinitionError,
     compile_constraint_turtle,
@@ -2006,6 +2007,48 @@ def test_b2_01_derived_replay_matrix(owned):
         LIMITS,
     )
     assert legacy_replay_evicted["jobId"] == legacy_job_id
+
+
+def test_quality_read_loads_validation_anchor_once(owned, monkeypatch):
+    actor, store = owned
+    project = open_blank(actor)
+    seed_quality(store, project)
+    internal = store._project(project)
+
+    def read_projection():
+        # Isolate the projection from the bridge's independent admission checks.
+        loads = []
+        original = store._project_snapshot
+
+        def tracked(identity, owner):
+            loads.append((identity, owner))
+            return original(identity, owner)
+
+        with monkeypatch.context() as patch, store._read():
+            patch.setattr(store, "_project_snapshot", tracked)
+            return _quality_state(store, project)["validation"], loads
+
+    assert read_projection() == (None, [])
+    revision = store.revision(internal)
+    snapshot = store.project_get(project)["inputSnapshotId"]
+    job_input = request_input(snapshot, definition="name-required")
+    job_input["parametersHash"] = store.put_blob(project, {"inputSelection": "current"})
+    store.create_job(
+        project, uid(), "validation.execute", job_input, None, semantic_identity(), LIMITS
+    )
+    # A queued job has no result whose independent validation could add a load.
+    commit_state(
+        store,
+        project,
+        manual=[{"subject": L + "equipment/001", "predicate": L + "name", "object": '"泵站甲"'}],
+    )
+    view, loads = read_projection()
+    assert view["state"] == "historical"
+    assert view["inputSnapshotId"] == snapshot
+    assert view["inputProjectRevision"] == revision < store.revision(internal)
+    assert view["conforms"] is None
+    assert view["unverifiedConstraintIds"] == ["name-required"]
+    assert loads == [(snapshot, internal)]
 
 
 def test_quality_read_aggregation_strictness_matrix(owned):
