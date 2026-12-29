@@ -2993,12 +2993,16 @@ class JobStore(Store):
     def _set_reasons(self, vector, manifests, internal):
         now = self.vector(internal)
         expanded = dict(vector)
+        definitions = None
         for category, members in manifests.items():
             old = dict(members)
+            if definitions is None:
+                # Every family sees the same transaction. Keep only member identities.
+                definitions = [(r["layer"], r["id"]) for r in self.state(internal)["definitions"]]
             new = {
-                f"{r['layer']}:{r['id']}": now.get(f"{r['layer']}:{r['id']}", 0)
-                for r in self.state(internal)["definitions"]
-                if r["layer"] == category
+                f"{layer}:{identity}": now.get(f"{layer}:{identity}", 0)
+                for layer, identity in definitions
+                if layer == category
             }
             for key in old.keys() | new.keys():
                 expanded.setdefault(key, old.get(key, 0))
