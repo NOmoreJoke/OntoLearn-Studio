@@ -235,10 +235,8 @@ def _capacity(configuration):
     return Capacity(people=source["people"], per_person=source["perPerson"])
 
 
-def _build_definition(store, internal, project, scenario_id, configuration, params):
-    snapshot = store._snapshot_projection(internal)
-    state = store.state(internal)
-    input_version = digest(snapshot["state"])
+def _build_definition(state, project, scenario_id, configuration, params):
+    input_version = digest(state)
     try:
         definition = Definition(
             project_id=project,
@@ -455,8 +453,10 @@ def _cas_snapshot(store, internal, params):
             expected=params["projectVersion"],
             actual=store.revision(internal),
         )
-    if digest(store._snapshot_projection(internal)) != params["inputSnapshotId"]:
+    snapshot = store._snapshot_projection(internal)
+    if digest(snapshot) != params["inputSnapshotId"]:
         fault("IDENTITY_CONFLICT")
+    return snapshot["state"]
 
 
 def _definition_row(store, project, scenario_id):
@@ -524,11 +524,12 @@ def _create(store, params, origin):
         replay, fingerprint = _op_replay(store, project, operation, params)
         if replay is not None:
             return replay["result"]
-        _cas_snapshot(store, internal, params)
+        state = _cas_snapshot(store, internal, params)
         scenario_id = str(uuid4())
         definition, input_version = _build_definition(
-            store, internal, project, scenario_id, configuration, params
+            state, project, scenario_id, configuration, params
         )
+        del state
         result = {
             "projectId": project,
             "operationId": operation,
@@ -578,13 +579,14 @@ def _copy(store, params, origin):
         replay, fingerprint = _op_replay(store, project, operation, params)
         if replay is not None:
             return replay["result"]
-        _cas_snapshot(store, internal, params)
+        state = _cas_snapshot(store, internal, params)
         source = _definition_row(store, project, params["scenarioId"])
         scenario_id = str(uuid4())
         configuration = {**source["configuration"], "name": params["name"]}
         definition, input_version = _build_definition(
-            store, internal, project, scenario_id, configuration, params
+            state, project, scenario_id, configuration, params
         )
+        del state
         configuration_digest = digest({"scenarioConfigurationVersion": 1, **configuration})
         result = {
             "projectId": project,
