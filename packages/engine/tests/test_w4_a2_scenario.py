@@ -147,6 +147,52 @@ def test_create_binds_real_project_versions(w4a2_runtime):
     assert result["scenario"]["configuration"] == scenario_configuration()
 
 
+@pytest.mark.parametrize("action", ["create", "copy"])
+def test_definition_reads_current_project_state_once(w4a2_runtime, action):
+    from ontolearn_engine.storage import canonical, digest
+    from test_w4_a2_harness import commit_changeset
+
+    actor, store = w4a2_runtime
+    project, revision, snapshot_id = prepared_project(actor, store)
+    internal = store._project(project)
+    if action == "copy":
+        source = ok(create_scenario(actor, project, revision, snapshot_id))
+        fields = {"scenarioId": sid(source), "name": "复制沙盘"}
+        # Only the configuration comes from the source. Facts belong to the current input.
+        triple = ["urn:test:new", "urn:test:status", '"在线"']
+        fact = dict(id=digest(triple), subject=triple[0], predicate=triple[1], object=triple[2])
+        commit_changeset(actor, store, project, {"manual": [fact]})
+    else:
+        fields = {"configuration": scenario_configuration()}
+    snapshot = store._snapshot_projection(internal)
+    params = {
+        "projectId": project,
+        "projectVersion": snapshot["projectRevision"],
+        "inputSnapshotId": digest(snapshot),
+        "operationId": uid(),
+        **fields,
+    }
+    trace = []
+    store._db.set_trace_callback(trace.append)
+    try:
+        result = scenario_service.dispatch(store, "project.scenario." + action, params, None)
+    finally:
+        store._db.set_trace_callback(None)
+
+    assert result["scenario"]["identity"]["inputVersion"] == digest(snapshot["state"])
+    record = scenario_service.load_definition(store, project, sid(result))
+    facts = json.loads(record["definition"]["initial"]["assertions"])["facts"]
+    assert facts == sorted(
+        [
+            {k: row[k] for k in ("subject", "predicate", "object")}
+            for row in snapshot["state"]["facts"]
+        ],
+        key=canonical,
+    )
+    assert sum("FROM versions WHERE project=" in sql for sql in trace) == 1
+    assert sum("FROM facts WHERE project=" in sql and "ORDER BY id" in sql for sql in trace) == 1
+
+
 def test_create_idempotent_replay_and_conflicting_reuse(w4a2_runtime):
     actor, store = w4a2_runtime
     project, revision, snapshot_id = prepared_project(actor, store)
