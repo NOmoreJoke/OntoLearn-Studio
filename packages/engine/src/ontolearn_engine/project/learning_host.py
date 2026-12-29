@@ -290,6 +290,9 @@ class LearningHost:
         from ontolearn_engine.job_store import payload_from_rows
 
         candidates = []
+        # Candidates only read these values. Share them within this project's
+        # single check, and only while SQLite holds a consistent snapshot.
+        snapshots = {}
         claims = store._db.execute(
             "SELECT rowid,job FROM operation_claims WHERE project=? AND rowid>? ORDER BY rowid",
             (project, min_claim_rowid),
@@ -307,13 +310,21 @@ class LearningHost:
                 continue
             if dto.get("projectId") != project:
                 continue
-            snap = store._project_snapshot(dto["inputSnapshotId"], internal)
+            snapshot_id = dto["inputSnapshotId"]
+            cacheable = store._db.in_transaction and isinstance(snapshot_id, str)
+            if cacheable and snapshot_id in snapshots:
+                snap, triples = snapshots[snapshot_id]
+            else:
+                snap = store._project_snapshot(snapshot_id, internal)
+                triples = learning_ledger._state_triples(snap["state"])
+                if cacheable:
+                    snapshots[snapshot_id] = snap, triples
             item = {
                 "claim_rowid": claim["rowid"],
                 "jobId": claim["job"],
                 "dto": dto,
                 "snap": snap,
-                "snap_triples": learning_ledger._state_triples(snap["state"]),
+                "snap_triples": triples,
             }
             if dto["state"] == "succeeded" and dto.get("resultRef"):
                 rows = store.result(dto["resultRef"]["resultId"])["payload"]

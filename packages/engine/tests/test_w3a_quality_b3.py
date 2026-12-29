@@ -871,6 +871,38 @@ def check_task(actor, task_id, selected_origins=None):
     return learning(actor, "project.learning.task.check", params)
 
 
+def test_semantic_candidates_read_each_snapshot_once_per_check(owned):
+    actor, store = owned
+    project = open_blank(actor)
+    seed_quality(store, project)
+    reasoning = run_semantic(store, project, "reasoning.execute")
+    validation = run_semantic(store, project, "validation.execute", definition="name-required")
+    note = {"subject": L + "equipment/001", "predicate": L + "note", "object": '"updated"'}
+    commit_state(store, project, manual=[note])
+    updated = run_semantic(store, project, "reasoning.execute")
+    jobs = [reasoning, validation, updated]
+    internal = store._project(project)
+    host = actor.mainline.learning
+
+    for _ in range(2):
+        statements = []
+        with store._read():
+            store._db.set_trace_callback(statements.append)
+            try:
+                candidates = host._semantic_job_candidates(store, project, internal, 0)
+            finally:
+                store._db.set_trace_callback(None)
+        assert [c["jobId"] for c in candidates] == [job["jobId"] for job in jobs]
+        assert [c["payload"] for c in candidates] == [result_payload(store, job) for job in jobs]
+        assert [digest(c["snap"]) for c in candidates] == [job["inputSnapshotId"] for job in jobs]
+        triple = (note["subject"], note["predicate"], note["object"])
+        assert [triple in c["snap_triples"] for c in candidates] == [False, False, True]
+        assert (
+            sum(sql.startswith("SELECT payload FROM snapshots WHERE id=") for sql in statements)
+            == 2
+        )
+
+
 LX_PREREQ_ONTOLOGY = [
     {
         "subject": L + "Person",
