@@ -1287,7 +1287,8 @@ class Store:
         states = {}
         current = None
         for owner, generated in self._db.execute(
-            "SELECT owner,generated_version FROM mapping_state WHERE project=? ORDER BY owner",
+            "SELECT owner,CASE WHEN owner IS NOT NULL THEN generated_version END "
+            "FROM mapping_state WHERE project=? ORDER BY owner",
             (project,),
         ):
             if owner is None:  # Preserve the old owner=? miss for malformed NULL keys.

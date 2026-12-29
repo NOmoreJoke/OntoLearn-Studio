@@ -582,6 +582,16 @@ def test_state_reads_mapping_versions_once_per_snapshot(db):
     assert sum("FROM versions" in sql for sql in queries) == 1
 
 
+def test_mapping_state_preserves_null_owner_miss_without_decoding_its_version(db):
+    db._db.execute("INSERT INTO mapping_state VALUES('p',NULL,CAST(X'FF' AS TEXT))")
+    assert db.mapping_status("p", None) is None
+    assert db.state("p")["mappingState"] == {None: None, "M1": db.mapping_status("p", "M1")}
+
+    db._db.execute("INSERT INTO mapping_state VALUES('p','M2',CAST(X'FF' AS TEXT))")
+    with pytest.raises(sqlite3.OperationalError):
+        db.state("p")
+
+
 def test_mapping_source_change_marks_generated_data_stale_and_records_undo_basis(db):
     previous = db.snapshot("p")
     assert db.mapping_status("p", "M1")["stale"] == []
