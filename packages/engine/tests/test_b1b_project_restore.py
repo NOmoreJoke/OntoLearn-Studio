@@ -158,6 +158,39 @@ def preview_restore(actor, project, target):
     ), state
 
 
+def test_checkpoint_list_looks_up_each_operation_kind_once(owned):
+    actor, store = owned
+    project = open_blank(actor)
+    domain_commit(store, project, True)
+    ok(
+        exchange(
+            actor,
+            "project.checkpoint.create",
+            {"projectId": project, "operationId": uid(), "label": "检查点"},
+        )
+    )
+    trace = []
+    store._db.set_trace_callback(trace.append)
+    try:
+        listing = ok(
+            exchange(
+                actor,
+                "project.checkpoint.list",
+                {"projectId": project, "pageSize": 50, "cursor": None},
+            )
+        )
+    finally:
+        store._db.set_trace_callback(None)
+    assert [(item["reason"], item["operationKind"]) for item in listing["items"]] == [
+        ("manual", "application"),
+        ("operation", "domain"),
+        ("operation", "application"),
+        ("genesis", None),
+    ]
+    lookups = [sql for sql in trace if sql.startswith("SELECT kind FROM app_operations WHERE")]
+    assert len(lookups) == len(set(lookups)) == 3
+
+
 def test_checkpoint_list_reasons_and_manual_creation(owned):
     actor, store = owned
     project = open_blank(actor)

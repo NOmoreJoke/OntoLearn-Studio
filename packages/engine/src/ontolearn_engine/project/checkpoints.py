@@ -98,15 +98,15 @@ def _change_type(store, project, operation):
 
 
 def _reason(store, project, operation):
-    """Map one ledger operation onto the fixed wire reason vocabulary."""
+    """Return the reason, label and immutable operation kind for a list item."""
     if operation is None:
-        return "genesis", None
+        return "genesis", None, None
     kind, change = _change_type(store, project, operation)
     if change is not None and change["type"] == "checkpoint.create":
-        return change["reason"], change["label"]
+        return change["reason"], change["label"], kind
     if change is not None and change["type"] == "project.restore":
-        return "restore", None
-    return "operation", None
+        return "restore", None, kind
+    return "operation", None, kind
 
 
 def _item(store, public, internal, cp, current_ref):
@@ -121,14 +121,7 @@ def _item(store, public, internal, cp, current_ref):
         operation = row[0]
     elif cp["operationSequence"] != legacy:
         fault("STORAGE_FAILURE")
-    reason, label = _reason(store, internal, operation)
-    kind = None
-    if operation is not None:
-        row = store._db.execute(
-            "SELECT kind FROM app_operations WHERE project=? AND operation=?",
-            (internal, operation),
-        ).fetchone()
-        kind = row[0] if row is not None else None
+    reason, label, kind = _reason(store, internal, operation)
     application = cp["application"]
     return {
         "checkpointRef": digest(cp),
