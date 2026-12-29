@@ -455,8 +455,10 @@ def _cas_snapshot(store, internal, params):
             expected=params["projectVersion"],
             actual=store.revision(internal),
         )
-    if digest(store._snapshot_projection(internal)) != params["inputSnapshotId"]:
+    snapshot = store._snapshot_projection(internal)
+    if digest(snapshot) != params["inputSnapshotId"]:
         fault("IDENTITY_CONFLICT")
+    return snapshot["state"]
 
 
 def _definition_row(store, project, scenario_id):
@@ -765,7 +767,7 @@ def _start_run(store, params, origin, *, source_run=None):
                 source_run=source_run,
                 resumed_from=replay.get("resumedFrom"),
             )
-        _cas_snapshot(store, internal, params)
+        state = _cas_snapshot(store, internal, params)
         definition_row = _definition_row(store, project, params["scenarioId"])
         definition = _definition_from_dict(definition_row["definition"])
         if definition.digest != definition_row["definitionDigest"]:
@@ -781,12 +783,14 @@ def _start_run(store, params, origin, *, source_run=None):
                 store,
                 project,
                 run_id,
-                store.state(internal),
+                state,
                 definition,
                 definition_row["configuration"],
             )
         except (ValueError, TypeError, KeyError):
             fault("INVALID_STATE")
+        # The ports own the isolated copy. Avoid retaining raw project rows across rounds.
+        del state
         resume_checkpoint = None
         if source_run is not None:
             source = _run_row(store, project, source_run)
