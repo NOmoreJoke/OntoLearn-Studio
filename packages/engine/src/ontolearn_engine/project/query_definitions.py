@@ -25,9 +25,9 @@ METHODS = frozenset(
 # Fixed statement text (compile-time folded literals) with one bound `?`
 # parameter; no caller text is ever interpolated into the query.
 _REASONING_RESULTS_SQL = (
-    "SELECT jr.id, r.kind, jr.created FROM job_results jr"
+    "SELECT jr.id FROM job_results jr"
     " JOIN results r ON r.id=jr.id"
-    " WHERE r.project=? ORDER BY jr.created DESC, jr.id"
+    " WHERE r.project=? AND r.kind='reasoning' ORDER BY jr.created DESC, jr.id"
 )
 
 EDGE_SPACE = (
@@ -360,11 +360,8 @@ def prepare(store, params, implementation, limits, registry_hash, ticket):
                 # result bound to this exact snapshot; nothing is re-executed.
                 # Bound parameter only; no caller text enters the statement.
                 internal = store._project(project)
-                rows = store._db.execute(_REASONING_RESULTS_SQL, (internal,)).fetchall()
                 selected_result = None
-                for row in rows:
-                    if row["kind"] != "reasoning":
-                        continue
+                for row in store._db.execute(_REASONING_RESULTS_SQL, (internal,)):
                     metadata = store.result_get(project, row["id"])
                     if (
                         metadata["inputSnapshotId"] != record["inputSnapshotId"]

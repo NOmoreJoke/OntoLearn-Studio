@@ -343,6 +343,79 @@ def test_prepare_uses_pure_current_input_without_materializing_it(store, monkeyp
     assert result is budget.values[-1]
 
 
+def test_derived_prepare_reads_only_ordered_reasoning_ids_through_first_match(store, monkeypatch):
+    from ontolearn_engine.semantic_execution import execute_request
+
+    definition = deepcopy(DEFINITION)
+    definition["descriptor"]["scope"] = "asserted+derived"
+    store._db.execute(
+        "UPDATE definitions SET payload=? WHERE layer='query'", (canonical(definition),)
+    )
+    actor, _, _ = context(store)
+    record = load(store, actor, params(store))
+    snapshot = record["inputSnapshotId"]
+    implementation = resources.semantic_identity()
+
+    def prepare(selection):
+        request = prepare_params(store, record) | {"selection": selection}
+        with query_read(actor, "query.execution.prepare", request) as ticket:
+            result = store.prepare_query_execution_input(
+                request, implementation, LIMITS, "b" * 64, ticket=ticket
+            )
+        return result["input"]["derivedResultIds"]
+
+    with pytest.raises(JobFault, match="INVALID_REQUEST") as error:
+        prepare({"kind": "current"})
+    assert error.value.params == {"field": "dependency"}
+
+    def publish(created, capability="reasoning.execute"):
+        monkeypatch.setattr(store, "now_ms", lambda: created)
+        parameters = {} if capability == "test.read" else {"inputSelection": "current"}
+        input_ = {
+            "inputSnapshotId": snapshot,
+            "scope": "asserted",
+            "definitionId": "probe",
+            "parametersHash": store.put_blob(store.project, parameters),
+            "derivedResultIds": [],
+            "preparedPlanRef": None,
+        }
+        job = store.create_job(
+            store.project, str(uuid4()), capability, input_, None, implementation, LIMITS
+        )
+        identity = job["jobId"]
+        store.start_job(identity)
+        if capability == "test.read":
+            return store.finish_read_job(identity, [])["resultRef"]["resultId"]
+        output = execute_request(
+            store.worker_semantic_request(job, store.job_context(identity)),
+            error_catalog=CONTRACT.ERROR_CATALOG,
+            error_schema=CONTRACT.DOCUMENT,
+        )
+        return store.finish_semantic_job(identity, output)["resultRef"]["resultId"]
+
+    # Simulate a clock rollback. The last published result is current even
+    # though two retained, historical results have a later timestamp.
+    publish(1)
+    newer = sorted([publish(3), publish(3)])
+    current = publish(2)
+    publish(4, "test.read")
+
+    fetched = []
+    factory = store._db.row_factory
+
+    def observe(cursor, values):
+        if len(values) <= 3 and cursor.description[0][0] == "id":
+            fetched.append(values)
+        return factory(cursor, values)
+
+    monkeypatch.setattr(store._db, "row_factory", observe)
+    assert prepare({"kind": "current"}) == [current]
+    assert fetched == [(newer[0],), (newer[1],), (current,)]
+    fetched.clear()
+    assert prepare({"kind": "historical", "snapshotId": snapshot}) == [newer[0]]
+    assert fetched == [(newer[0],)]
+
+
 @pytest.mark.parametrize("failure", ["stale-binding", "budget"])
 def test_failed_prepare_keeps_snapshot_blob_job_and_claim_state_unchanged(store, failure):
     actor, budget, _ = context(store)
