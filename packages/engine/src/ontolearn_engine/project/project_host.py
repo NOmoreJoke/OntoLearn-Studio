@@ -91,6 +91,12 @@ def material_profile(db, limits, *, _mainline_core_material=True):
     Caller owns authorization, transaction and finite prepayment. No payloads,
     domain validation, new read authority or transactions are created here.
     """
+    profile, _ = _profile_and_counts(db, limits, _mainline_core_material=_mainline_core_material)
+    return profile
+
+
+def _profile_and_counts(db, limits, *, _mainline_core_material):
+    """Return the profile and fresh per-table counts from this admission scan."""
     if type(_mainline_core_material) is not bool:
         raise HostReadFault("input")
     schema = db.execute(
@@ -159,7 +165,7 @@ def material_profile(db, limits, *, _mainline_core_material=True):
             or work + plan_bytes * repeats > limits.validation_work
         ):
             raise HostReadFault("limit")
-    return MaterialProfile(
+    profile = MaterialProfile(
         total_rows,
         scan_bytes,
         total_bytes,
@@ -167,6 +173,7 @@ def material_profile(db, limits, *, _mainline_core_material=True):
         repeats,
         count,
     )
+    return profile, counts
 
 
 @dataclass(frozen=True)

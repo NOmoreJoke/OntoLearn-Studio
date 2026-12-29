@@ -13,7 +13,12 @@ from uuid import uuid4
 
 from ontolearn_engine.project import format3
 from ontolearn_engine.project.applications import uuid_ref
-from ontolearn_engine.project.project_host import HostReadFault, ProjectHostReader, ReadLimits
+from ontolearn_engine.project.project_host import (
+    HostReadFault,
+    ProjectHostReader,
+    ReadLimits,
+    _profile_and_counts,
+)
 from ontolearn_engine.storage import canonical, digest
 
 
@@ -326,8 +331,10 @@ def _row_size(db, row):
 def preflight(store, candidate, limits):
     db = store._db
     reader = ProjectHostReader(store, limits=limits)
-    reader._preflight()  # Same policy and bounded schema before any materialization.
-    counts, total = _totals(db)
+    # Only the all-table admission scan can seed this projection. Reconcile
+    # independently with _totals after writing the blank or example project.
+    profile, counts = _profile_and_counts(db, limits, _mainline_core_material=False)
+    total = profile.scan_bytes
     for table, rows in candidate["rows"].items():
         counts[table] = counts.get(table, 0) + len(rows)
         total += sum(_row_size(db, row) for row in rows)
