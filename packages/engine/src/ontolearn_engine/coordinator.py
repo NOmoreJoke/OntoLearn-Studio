@@ -1201,6 +1201,30 @@ async def serve(
     from ontolearn_engine.job_store import JobStore
 
     inbox = queue.Queue(maxsize=64)
+    waiting = threading.Event()
+    ready = asyncio.Event()
+
+    def notify_input():
+        # Only the reader posts this callback, at most once per idle wait.
+        if waiting.is_set():
+            waiting.clear()
+            loop.call_soon_threadsafe(ready.set)
+
+    async def wait_for_input():
+        ready.clear()
+        waiting.set()
+        try:
+            # Recheck after arming so an enqueue before waiting.set() cannot be lost.
+            if inbox.empty():
+                # A signal delivered to another thread can leave Python's main
+                # selector asleep. Keep the same 50 ms bound as the POSIX reader.
+                async with asyncio.timeout(0.05):
+                    await ready.wait()
+        except TimeoutError:
+            pass
+        finally:
+            waiting.clear()
+
     stopped = threading.Event()
     thread = None
     reader_state = {
@@ -1250,6 +1274,7 @@ async def serve(
                     while not stopped.is_set():
                         try:
                             inbox.put(frame, timeout=0.05)
+                            notify_input()
                             break
                         except queue.Full:
                             continue
@@ -1266,6 +1291,7 @@ async def serve(
             while not stopped.is_set():
                 try:
                     inbox.put(None, timeout=0.05)
+                    notify_input()
                     break
                 except queue.Full:
                     continue
@@ -1323,9 +1349,14 @@ async def serve(
             _test_schedule=_test_schedule,
         )
         loop = asyncio.get_running_loop()
+
+        def terminate():
+            coordinator.closed = True
+            ready.set()
+
         previous_signal = signal.signal(
             signal.SIGTERM,
-            lambda *_: loop.call_soon_threadsafe(setattr, coordinator, "closed", True),
+            lambda *_: loop.call_soon_threadsafe(terminate),
         )
         signal_installed = True
         thread = threading.Thread(target=read, daemon=True)
@@ -1389,8 +1420,16 @@ async def serve(
                 try:
                     value = inbox.get_nowait()
                 except queue.Empty:
-                    await coordinator.tick()
-                    await asyncio.sleep(0.005)
+                    if (
+                        coordinator.session is not None
+                        and not coordinator.queued
+                        and not coordinator.active
+                        and not coordinator.tasks
+                    ):
+                        await wait_for_input()
+                    else:
+                        await coordinator.tick()
+                        await asyncio.sleep(0.005)
                     continue
             if value is None:
                 break
