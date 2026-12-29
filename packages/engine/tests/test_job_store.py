@@ -665,6 +665,25 @@ def read_result(s, rows, parameters=None):
     return s.result_get(s.project, saved["resultRef"]["resultId"])
 
 
+def test_each_result_page_reads_its_payload_once(store):
+    rows = [row(i, ["泵站", i]) for i in range(3)]
+    metadata = read_result(store, rows)
+    assert "payload" not in metadata
+    binding = page_binding(metadata)
+    cursor = None
+    for expected in (rows[:2], rows[2:]):
+        trace = []
+        store._db.set_trace_callback(trace.append)
+        try:
+            page = store.result_page(binding, 2, cursor)
+        finally:
+            store._db.set_trace_callback(None)
+        assert page["rows"] == expected
+        assert sum("FROM results " in sql for sql in trace) == 1
+        cursor = page["nextCursor"]
+    assert cursor is None
+
+
 def test_stable_result_pages_bindings_restarts_expiry_eviction(store):
     store.now_ms = lambda: 1000
     result = read_result(store, [row(i) for i in range(5)])

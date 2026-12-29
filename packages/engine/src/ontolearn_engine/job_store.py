@@ -3128,6 +3128,10 @@ class JobStore(Store):
         return canonical([project, kind, definition, scope, parameters, implementation])
 
     def result_get(self, project, identity):
+        return self._result_with_payload(project, identity)[0]
+
+    def _result_with_payload(self, project, identity):
+        """Keep the already decoded rows local to the caller's current transaction."""
         internal = self._project(project)
         row = self._db.execute("SELECT * FROM job_results WHERE id=?", (identity,)).fetchone()
         if row is None:
@@ -3162,7 +3166,7 @@ class JobStore(Store):
             "historicalSelectionRequired": state != "current",
         }
         self._valid("result", dto)
-        return dto
+        return dto, saved["payload"]
 
     def result_current(self, project, kind, definition_id, scope, parameters_hash, implementation):
         definition, parameters = definition_id, parameters_hash
@@ -3238,8 +3242,7 @@ class JobStore(Store):
         return token
 
     def _result_rows(self, project, identity):
-        result = self.result_get(project, identity)
-        payload = self.result(identity)["payload"]
+        result, payload = self._result_with_payload(project, identity)
         if payload is None:
             fault("PAYLOAD_EVICTED", resultId=identity)
         if not isinstance(payload, list):
