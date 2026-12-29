@@ -614,12 +614,7 @@ class Store:
     def _state(self, project: str) -> dict:
         self.revision(project)
         return {
-            "mappingState": {
-                r["owner"]: self.mapping_status(project, r["owner"])
-                for r in self._db.execute(
-                    "SELECT owner FROM mapping_state WHERE project=? ORDER BY owner", (project,)
-                )
-            },
+            "mappingState": self._mapping_states(project),
             "definitions": [
                 dict(r)
                 for r in self._db.execute(
@@ -1280,6 +1275,29 @@ class Store:
                 "nextAfterRevision": page[-1]["revision"] if len(rows) > limit else None,
             }
 
+    @staticmethod
+    def _mapping_status(owner: str, generated: int, current: dict[str, int]) -> dict:
+        return {
+            "generatedVersion": generated,
+            "stale": reasons({f"mapping:{owner}": generated}, current),
+        }
+
+    def _mapping_states(self, project: str) -> dict:
+        # All owners in this state read share one snapshot. An empty project needs no vector.
+        states = {}
+        current = None
+        for owner, generated in self._db.execute(
+            "SELECT owner,generated_version FROM mapping_state WHERE project=? ORDER BY owner",
+            (project,),
+        ):
+            if owner is None:  # Preserve the old owner=? miss for malformed NULL keys.
+                states[owner] = None
+                continue
+            if current is None:
+                current = self.vector(project)
+            states[owner] = self._mapping_status(owner, generated, current)
+        return states
+
     def mapping_status(self, project: str, owner: str) -> dict | None:
         row = self._db.execute(
             "SELECT generated_version FROM mapping_state WHERE project=? AND owner=?",
@@ -1287,8 +1305,7 @@ class Store:
         ).fetchone()
         if row is None:
             return None
-        vector = {f"mapping:{owner}": row[0]}
-        return {"generatedVersion": row[0], "stale": reasons(vector, self.vector(project))}
+        return self._mapping_status(owner, row[0], self.vector(project))
 
     @staticmethod
     def _definition(value: object) -> None:
