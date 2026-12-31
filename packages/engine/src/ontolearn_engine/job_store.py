@@ -2262,7 +2262,7 @@ class JobStore(Store):
         except SemanticExecutionFault as error:
             raise JobFault(error.error["code"], error.error["params"]) from None
 
-    def _semantic_selection(self, project, input_, snap, *, require_current):
+    def _semantic_selection(self, project, input_, snap, *, require_current, worker_sources=None):
         """Load and validate the one selected reasoning result for a derived scope.
 
         The result must be a real persisted reasoning payload bound to this exact
@@ -2275,7 +2275,10 @@ class JobStore(Store):
             fault("INVALID_REQUEST", field="identity")
         identity = result_id[0]
         try:
-            metadata = self.result_get(project, identity)
+            if worker_sources and (project, identity) in worker_sources:
+                metadata = worker_sources[project, identity]
+            else:
+                metadata = self.result_get(project, identity)
         except JobFault:
             fault("INVALID_REQUEST", field="identity")
         self._project(project)
@@ -2318,6 +2321,31 @@ class JobStore(Store):
         Mirrors prepare_query_request: no execution happens here, only strict
         shape/identity validation and a bounded transport encoding.
         """
+        return self._prepare_semantic_request(
+            project,
+            capability,
+            input_,
+            parameters,
+            snap,
+            implementation,
+            confirmation_ref,
+            live=live,
+            worker_sources=None,
+        )
+
+    def _prepare_semantic_request(
+        self,
+        project,
+        capability,
+        input_,
+        parameters,
+        snap,
+        implementation,
+        confirmation_ref,
+        *,
+        live,
+        worker_sources,
+    ):
         from ontolearn_engine.resources import LIMITS, semantic_identity
         from ontolearn_engine.semantic_execution import SemanticExecutionFault, build_request
         from ontolearn_engine.worker import query_encode, query_transport_limits
@@ -2346,6 +2374,7 @@ class JobStore(Store):
                 input_,
                 snap,
                 require_current=live and parameters["inputSelection"] == "current",
+                worker_sources=None if live else worker_sources,
             )
         elif input_["derivedResultIds"]:
             fault("INVALID_REQUEST", field="identity")
@@ -2466,19 +2495,30 @@ class JobStore(Store):
         fails fast here instead of mid-execution.
         """
         with self._read():
-            for rid in job["input"]["derivedResultIds"]:
-                if self.result_get(job["projectId"], rid)["payloadStatus"] != "available":
-                    fault("PAYLOAD_EVICTED", resultId=rid)
-            expected = self.prepare_semantic_request(
-                job["projectId"],
-                job["capability"],
-                job["input"],
-                context["parameters"],
-                context["snapshot"],
-                job["implementation"],
-                job["confirmationRef"],
-                live=False,
-            )
+            # Keep at most one checked DTO, never its payload. Even malformed
+            # multi-source requests must still check eviction in input order.
+            checked = {}
+            try:
+                for rid in job["input"]["derivedResultIds"]:
+                    key = (job["projectId"], rid)
+                    checked.clear()
+                    checked[key] = self.result_get(*key)
+                    if checked[key]["payloadStatus"] != "available":
+                        fault("PAYLOAD_EVICTED", resultId=rid)
+                expected = self._prepare_semantic_request(
+                    job["projectId"],
+                    job["capability"],
+                    job["input"],
+                    context["parameters"],
+                    context["snapshot"],
+                    job["implementation"],
+                    job["confirmationRef"],
+                    live=False,
+                    worker_sources=checked,
+                )
+            finally:
+                # Exception frames must not prolong the preflight DTO's lifetime.
+                checked.clear()
         if not self._matches_semantic_request_digest(
             job["projectId"], job["input"], expected, context
         ):
