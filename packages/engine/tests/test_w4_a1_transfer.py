@@ -1666,6 +1666,109 @@ def test_inspect_rejects_local_header_tampering_and_unindexed_bytes(owned):
         transfer_package.inspect_v1(prepend_unindexed(archive, b"unindexed-private-bytes"), "full")
 
 
+def test_semantic_report_bounds_before_joins_and_reads_status_once(owned, monkeypatch):
+    from ontolearn_engine.transfer import report
+
+    actor, store = owned
+    project = open_blank(actor)
+    internal = store._project(project)
+    snapshot = store.snapshot(internal)
+    db = store._db
+    monkeypatch.setattr(report, "RESULT_SCAN_CAP", 9)
+
+    def seed(identity, capability, state="succeeded", projection="{}"):
+        db.execute(
+            "INSERT INTO results VALUES(?,?,?,?,?,?,?,?)",
+            (identity, internal, snapshot, "query", "[]", "{}", "k", "{}"),
+        )
+        if capability is None:
+            return
+        dto = json.dumps({"capability": capability, "state": state})
+        db.execute(
+            "INSERT INTO jobs VALUES(?,?,?,?,?,?,?)",
+            (identity, project, f"op-{identity}", dto, "{}", "f", None),
+        )
+        db.execute(
+            "INSERT INTO job_results VALUES(?,?,?,?,?)", (identity, identity, None, projection, 0)
+        )
+
+    with store._transaction():
+        seed("missing", None)
+        seed("other", "reasoning.execute")
+        seed("bad", "query.execute", projection="{")
+        seed("z", "query.execute")
+        seed("a", "query.execute")
+        seed("v", "validation.execute")
+        seed("f", "validation.execute", "failed")
+        seed("c", "query.execute", "cancelled")
+        seed("last", "query.execute")
+        seed("outside", "query.execute")
+        for identity in ("a", "v", "f", "c"):
+            db.execute("INSERT INTO job_current VALUES(?,?)", (identity, identity))
+        db.execute("INSERT INTO job_current VALUES('alias','a')")
+        for identity in ("v", "f", "c"):
+            db.execute("INSERT INTO result_state VALUES(?,?)", (identity, '["changed"]'))
+
+        trace = []
+        db.set_trace_callback(trace.append)
+        try:
+            queries, validations = report._semantic_results(store, internal)
+        finally:
+            db.set_trace_callback(None)
+        assert [(r["resultId"], r["status"]) for r in queries] == [
+            ("z", "historical"),
+            ("a", "current"),
+            ("c", "cancelled"),
+            ("last", "historical"),
+        ]
+        assert [(r["resultId"], r["status"]) for r in validations] == [
+            ("v", "stale"),
+            ("f", "failed"),
+        ]
+        assert len(trace) == 2
+        assert "job_results" in trace[0] and "result_state" not in trace[0]
+        assert "job_current" in trace[1] and "result_state" in trace[1]
+
+
+def test_semantic_report_preserves_sqlite_text_checks(owned):
+    import sqlite3
+
+    from ontolearn_engine.transfer import report
+
+    actor, store = owned
+    project = open_blank(actor)
+    internal = store._project(project)
+    snapshot = store.snapshot(internal)
+    db = store._db
+    with store._transaction():
+        db.execute(
+            "INSERT INTO results VALUES('r',?,?,'reasoning','[]','{}','k','{}')",
+            (internal, snapshot),
+        )
+        db.execute(
+            "INSERT INTO jobs VALUES('j',?,'op',?,'{}','f',NULL)",
+            (project, json.dumps({"capability": "reasoning.execute"})),
+        )
+        db.execute("INSERT INTO job_results VALUES('r','j',NULL,'{}',0)")
+        db.execute("INSERT INTO result_state VALUES('r',CAST(X'80' AS TEXT))")
+        # A non-reportable job never reads its stale field.
+        assert report._semantic_results(store, internal) == ([], [])
+        db.execute(
+            "UPDATE jobs SET dto=? WHERE id='j'", (json.dumps({"capability": "query.execute"}),)
+        )
+        with pytest.raises(sqlite3.OperationalError):
+            report._semantic_results(store, internal)
+        db.execute("UPDATE result_state SET stale=NULL WHERE result='r'")
+        db.execute(
+            "INSERT INTO results VALUES('orphan',?,?,'query','[]','{}','k','{}')",
+            (internal, snapshot),
+        )
+        db.execute("INSERT INTO job_results VALUES('orphan',NULL,NULL,CAST(X'80' AS TEXT),0)")
+        # Missing jobs cannot hide a malformed projection.
+        with pytest.raises(sqlite3.OperationalError):
+            report._semantic_results(store, internal)
+
+
 def test_history_and_result_scan_caps_live_in_ordered_sql(owned):
     # W4-13: caps and ordering are enforced inside the SQL statement, never by
     # a Python slice after fetchall.
