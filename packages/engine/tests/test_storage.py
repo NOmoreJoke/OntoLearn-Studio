@@ -547,6 +547,51 @@ def test_normalized_snapshot_rebuild_ignores_tombstones_preserves_old_input(db):
     assert list(graph_from_snapshot(db.load_snapshot(before)).objects()) == [Literal("泵站A")]
 
 
+def test_state_reads_mapping_versions_once_per_snapshot(db):
+    def read(project):
+        trace = []
+        db._db.set_trace_callback(trace.append)
+        try:
+            mappings = db.state(project)["mappingState"]
+        finally:
+            db._db.set_trace_callback(None)
+        return mappings, [sql for sql in trace if sql.startswith("SELECT")]
+
+    db.create_project("other")
+    empty, queries = read("other")
+    assert empty == {}
+    assert not any("FROM versions" in sql for sql in queries)
+    one, single_queries = read("p")
+    assert one == {"M1": {"generatedVersion": 1, "stale": []}}
+
+    db.commit("other", 0, "other-map", "job", mapping={"id": "M1", "rows": []})
+    db.commit("p", 1, "second-map", "job", mapping={"id": "M0", "rows": []})
+    db.commit(
+        "p",
+        2,
+        "change",
+        "job",
+        definitions=[{"layer": "mapping", "id": "M1", "value": {"sourceHash": "changed"}}],
+    )
+    multiple, queries = read("p")
+    assert list(multiple) == ["M0", "M1"]
+    assert multiple == {owner: db.mapping_status("p", owner) for owner in multiple}
+    assert multiple["M1"]["stale"] and not multiple["M0"]["stale"]
+    assert read("other")[0] == {"M1": {"generatedVersion": 0, "stale": []}}
+    assert len(queries) == len(single_queries)
+    assert sum("FROM versions" in sql for sql in queries) == 1
+
+
+def test_mapping_state_preserves_null_owner_miss_without_decoding_its_version(db):
+    db._db.execute("INSERT INTO mapping_state VALUES('p',NULL,CAST(X'FF' AS TEXT))")
+    assert db.mapping_status("p", None) is None
+    assert db.state("p")["mappingState"] == {None: None, "M1": db.mapping_status("p", "M1")}
+
+    db._db.execute("INSERT INTO mapping_state VALUES('p','M2',CAST(X'FF' AS TEXT))")
+    with pytest.raises(sqlite3.OperationalError):
+        db.state("p")
+
+
 def test_mapping_source_change_marks_generated_data_stale_and_records_undo_basis(db):
     previous = db.snapshot("p")
     assert db.mapping_status("p", "M1")["stale"] == []
